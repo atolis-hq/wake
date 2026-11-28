@@ -56,6 +56,10 @@ export class WorkIndex {
     });
   }
 
+  async list(): Promise<readonly WorkItemView[]> {
+    return [...(await this.state.get()).items.values()];
+  }
+
   async snapshot(): Promise<DeliverySnapshot> {
     const { items, invalid } = await this.state.get();
     const get = (id: string) => items.get(id) ?? null;
