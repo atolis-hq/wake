@@ -84,6 +84,7 @@ export const RunnerKind = {
   CodexCli: 'codex-cli',
   CursorCli: 'cursor-cli',
   CopilotCli: 'copilot-cli',
+  AntigravityCli: 'antigravity-cli',
   Command: 'command',
   Fake: 'fake',
 } as const;

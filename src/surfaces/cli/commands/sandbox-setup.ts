@@ -45,4 +45,7 @@ export async function runSandboxSetup(deps: SandboxSetupDependencies): Promise<v
   if (await deps.prompt('Configure GitHub Copilot auth? [y/N]'))
     await deps.runInteractive('copilot', ['login', '--device-code']);
   else deps.log('Skipping GitHub Copilot auth setup.');
+
+  if (await deps.prompt('Configure Antigravity auth? [y/N]')) await deps.runInteractive('agy', []);
+  else deps.log('Skipping Antigravity auth setup.');
 }

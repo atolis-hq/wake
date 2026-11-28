@@ -323,7 +323,7 @@ Each `execution.agentRunners.<name>` definition has the following shape.
 
 | Field | Type / default | Explanation |
 | --- | --- | --- |
-| `kind` | `claude-cli`, `codex-cli`, `cursor-cli`, `copilot-cli`, `command`, or `fake`; required | Selects the runner adapter. |
+| `kind` | `claude-cli`, `codex-cli`, `cursor-cli`, `copilot-cli`, `antigravity-cli`, `command`, or `fake`; required | Selects the runner adapter. |
 | `command` | non-empty string; required except for `fake` | Executable used by command-backed runners. |
 | `model` | non-empty string; optional | Runner's configured model metadata/default. A prompt or Activity may request a different model. |
 | `effort` | non-empty string; optional | Runner-specific reasoning-effort setting. |
@@ -981,3 +981,29 @@ the observation. Maintained targets requiring checks cannot qualify without fres
 For maintained subjects, check evidence must include `testedRevision`, the execution
 revision verified by the provider against the subject head and base. Older evidence without
 this provenance remains readable but cannot authorize integration.
+
+### Antigravity CLI
+
+Configure `kind: antigravity-cli` with `command: agy`; `model` and `effort`
+map to their CLI flags. `args` cannot override print/output/resume controls.
+The adapter uses closed stdin, stream-json, and `--dangerously-skip-permissions`
+inside Wake's outer sandbox. `allowedTools` and `maxTurns` have no CLI mapping.
+Read-only requests deny `write_file(*)`, but shell commands can still write;
+this is not a filesystem security boundary.
+
+Trusted per-run MCP uses workspace `.agents/mcp_config.json`, removed after every
+exit. An existing file is never overwritten. Runs sharing a workspace are rejected
+while another Antigravity invocation holds `.agents/.wake-agy-lock`; after a host
+crash, inspect and remove stale lock/config files before retrying. MCP requires an
+explicit workspace. Failed MCP startup has no structured CLI availability report.
+
+Resume uses `--conversation=<id>` and rejects a changed result ID (the CLI itself
+can silently start fresh for an unknown ID). Usage is cumulative across resumed
+turns; Wake subtracts its supplied baseline. Cache reads are additional to input;
+thinking is included in output. No quota classification ships without a real quota
+capture. Unauthenticated startup waits for interactive login, then exits 1.
+
+Use `wake sandbox setup` to start `agy` interactively. Credentials are file-backed
+under `~/.gemini/antigravity-cli`, persisted by the sandbox home. Docker OAuth
+callback/paste-code behavior remains unverified. The root-owned image binary
+prevents background replacement; there is no verified CLI auto-update disable flag.

@@ -6,6 +6,7 @@ describe('sandbox resume command', () => {
     ['claude', ['claude', '--resume', 's1']],
     ['codex', ['codex', 'exec', 'resume', 's1']],
     ['cursor', ['cursor', 'agent', '--resume=s1']],
+    ['agy', ['agy', '--conversation=s1']],
     ['copilot', ['copilot', '--resume=s1']],
     ['  Copilot ', ['copilot', '--resume=s1']],
   ])('builds the resume command for %j', (cli, expected) => {

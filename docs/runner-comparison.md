@@ -9,7 +9,7 @@ protected by the configured wall-clock timeout. See
 
 ## Shared behaviour
 
-Claude, Codex, Cursor, Copilot, command, and fake runners all receive the rendered
+Claude, Codex, Cursor, Copilot, Antigravity, command, and fake runners all receive the rendered
 prompt, optional model/effort, workspace details, a resume session identifier,
 and the same cancellation signal. Wake records the selected runner, its model
 metadata, lifecycle, reported session identity, raw runner result, and final
@@ -56,20 +56,20 @@ initialized roots already include it.
 
 ## CLI capability matrix
 
-| Capability | Claude (`claude-cli`) | Codex (`codex-cli`) | Cursor (`cursor-cli`) | Copilot (`copilot-cli`) |
-| --- | --- | --- | --- | --- |
-| Structured output | `--output-format stream-json --verbose --include-partial-messages` | `exec --json` JSONL | `--output-format json` | `--output-format json` JSONL |
-| Resume | `--resume <session>` | `exec ... resume <session>` | `--resume=<session>` | `--resume=<session>` |
-| Model | `--model` | `--model` | `--model` | `--model` |
-| Effort | `--effort` | `-c model_reasoning_effort=<value>` | No adapter flag | `--reasoning-effort` |
-| `maxTurns` | `--max-turns` | No adapter flag | No adapter flag | No adapter flag |
-| `allowedTools` | `--allowedTools` | No adapter flag | No adapter flag | No adapter flag |
-| Always-blocked tools | `--disallowedTools ScheduleWakeup` (a pending wakeup keeps `claude -p` alive after the agent finishes) | None | None | None |
-| Read-only workspace | Prompt/tool policy only | `--sandbox workspace-write` | `--mode ask` | `--excluded-tools=edit,create` (a guard, not a sandbox: shell commands can still write) |
-| Branch workspace | Prompt/tool policy only | `--sandbox danger-full-access` | `--force` | `--allow-all` |
-| Session id parsing | JSON `session_id` | JSONL `thread.started.thread_id` | JSON `session_id` | JSONL `result.sessionId` |
-| Token usage parsing | JSON `usage` and cost | JSONL `turn.completed.usage` (input net of cached tokens), resume-baselined | JSON `usage` | `--usage-output-file` `modelMetrics`, resume-baselined |
-| Trusted per-run Wake MCP | Yes (`--mcp-config`) | Yes (one-run `-c mcp_servers.*` override) | No; skipped for artifact-capable activity dispatch | Yes (`--additional-mcp-config`); fails the run if Copilot drops the server |
+| Capability | Claude (`claude-cli`) | Codex (`codex-cli`) | Cursor (`cursor-cli`) | Copilot (`copilot-cli`) | Antigravity (`antigravity-cli`) |
+| --- | --- | --- | --- | --- | --- |
+| Structured output | `--output-format stream-json --verbose --include-partial-messages` | `exec --json` JSONL | `--output-format json` | `--output-format json` JSONL | `--output-format=stream-json` NDJSON |
+| Resume | `--resume <session>` | `exec ... resume <session>` | `--resume=<session>` | `--resume=<session>` | `--conversation=<id>`; rejects changed result ID |
+| Model | `--model` | `--model` | `--model` | `--model` | `--model` |
+| Effort | `--effort` | `-c model_reasoning_effort=<value>` | No adapter flag | `--reasoning-effort` | `--effort` |
+| `maxTurns` | `--max-turns` | No adapter flag | No adapter flag | No adapter flag | No adapter flag |
+| `allowedTools` | `--allowedTools` | No adapter flag | No adapter flag | No adapter flag | No adapter flag |
+| Always-blocked tools | `--disallowedTools ScheduleWakeup` (a pending wakeup keeps `claude -p` alive after the agent finishes) | None | None | None | None |
+| Read-only workspace | Prompt/tool policy only | `--sandbox workspace-write` | `--mode ask` | `--excluded-tools=edit,create` (a guard, not a sandbox: shell commands can still write) | `write_file(*)` deny rule; shell can still write |
+| Branch workspace | Prompt/tool policy only | `--sandbox danger-full-access` | `--force` | `--allow-all` | `--dangerously-skip-permissions` |
+| Session id parsing | JSON `session_id` | JSONL `thread.started.thread_id` | JSON `session_id` | JSONL `result.sessionId` | Nested `result.conversation_id` |
+| Token usage parsing | JSON `usage` and cost | JSONL `turn.completed.usage` (input net of cached tokens), resume-baselined | JSON `usage` | `--usage-output-file` `modelMetrics`, resume-baselined | Nested `result.usage`, cumulative, resume-baselined; cache additional to input |
+| Trusted per-run Wake MCP | Yes (`--mcp-config`) | Yes (one-run `-c mcp_servers.*` override) | No; skipped for artifact-capable activity dispatch | Yes (`--additional-mcp-config`); fails the run if Copilot drops the server | Workspace `.agents/mcp_config.json` via prepare/cleanup; no connection telemetry |
 
 `allowedTools` and `maxTurns` in a prompt template are therefore portable
 metadata but are enforced at the CLI boundary only by Claude. Codex, Cursor, and

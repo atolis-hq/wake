@@ -23,23 +23,16 @@ this component's own translation, not a pass-through of the OS exit code.
 
 ## Responsibilities and boundaries
 
-Runner adapters own starting an agent invocation, enforcing its wall-clock
-timeout, reporting an external-execution identity where one is available,
-and resolving to a final `AgentRunnerResult` once the invocation settles.
-They do not decide which runner or pool to use — the Execution service
-resolves a runner and invokes it — and they do not interpret the agent's own
-output for workflow purposes; translating an `AgentRunnerResult` into an
-Activity outcome remains the agent Activity handler's responsibility.
-Each concrete vendor adapter may privately recognise its own structured CLI
-output only to translate it into generic `output`, `sessionId`, and complete
-`tokenUsage` fields. Parsing that generic output into Execution's
-`AgentRunResponse` record remains the separate agent-response translation
-component's responsibility.
+Runner adapters own invoking CLIs, configured timeouts, external-execution
+identity, cancellation, and final transport results. Execution selects a runner;
+the agent Activity handler translates its generic result into an Activity outcome.
+Vendor JSON stays private to the adapter: only generic output, session identity,
+and complete usage leave this component. Adapters never decide workflow routes.
 
 ## Core policies, invariants, and behaviours
 
 **Shared CLI runner contract** (`claude-cli`, `codex-cli`, `cursor-cli`,
-`copilot-cli`, `command`)
+`copilot-cli`, `antigravity-cli`, `command`)
 
 - Every CLI-based runner MUST spawn its configured command as a real OS
   process, without a shell, using the request's `workspacePath` as its
@@ -60,7 +53,7 @@ component's responsibility.
   transport `succeeded` with captured standard output as `output`, unless its
   concrete adapter recognises a valid vendor result and replaces it with that
   result's generic output. Unrecognised or malformed successful stdout stays
-  raw, except for Claude: it takes its last `result` event as authoritative
+  raw, except for adapters requiring a final result. Claude: it takes its last `result` event as authoritative
   (output, session id, usage) and, when exit 0 carries no usable final result,
   fails with kind `claude-no-final-result` rather than publishing the envelope. On any other exit, the runner MUST report transport `failed`
   with failure kind `process-exit` and a message drawn from standard error,
@@ -73,7 +66,7 @@ component's responsibility.
 - `RunnerRequest` makes `model` and `effort` portable selection controls;
   each concrete adapter maps only the controls it supports into its own vendor
   syntax and omits unsupported controls. The `claude-cli`, `codex-cli`,
-  `cursor-cli`, and `copilot-cli` variants build their vendor-specific fresh or resumed arguments
+  `cursor-cli`, `copilot-cli`, and `antigravity-cli` variants build their vendor-specific fresh or resumed arguments
   from the request's full `prompt`, `model` when present, and optional opaque
   `resumeSessionId`. Codex additionally maps a requested `effort` to
   `-c model_reasoning_effort=<effort>`; Claude maps it to `--effort <effort>`;
@@ -184,12 +177,12 @@ component's responsibility.
 | `prompt` | string | The rendered prompt text. |
 | `context` | `{runnerName, action, activationOrdinal}`, optional | Supplied by the Execution service when a runner was resolved; read only by the fake runner, to match a scripted scenario rule. No CLI-based runner reads it. |
 | `model` | string, optional | Overrides the runner's own default model, when the adapter reads it. |
-| `effort` | string, optional | Portable generic reasoning-effort selection. Each adapter maps it only when it has a vendor-specific syntax; Codex maps it to `model_reasoning_effort`, Claude maps it to `--effort`, Copilot maps it to `--reasoning-effort`, and Cursor omits it. |
+| `effort` | string, optional | Portable generic reasoning-effort selection. Each adapter maps it only when it has a vendor-specific syntax; Codex maps it to `model_reasoning_effort`, Claude and Antigravity map it to `--effort`, Copilot maps it to `--reasoning-effort`, and Cursor omits it. |
 | `workspacePath` | string, optional | Working directory for a spawned process. |
-| `allowedTools` | list of string | Claude forwards its established tool option; Codex, Cursor, Copilot, and fake adapters do not read it. |
-| `maxTurns` | integer, optional | Claude forwards its established turn option; Codex, Cursor, Copilot, and fake adapters do not read it. |
-| `resumeSessionId` | string, optional | Opaque prior-session reference selected by Execution only when the resolved adapter declares resume support and its configured runner identity matches the prior session. Claude, Codex, Cursor, and Copilot each pass it in their own vendor-supported resume shape while still forwarding the complete current prompt; generic command and fake runners do not manufacture or interpret it. |
-| `usageBaseline` | `{input, output, cacheRead?, cacheWrite?}`, optional | Previous per-invocation usage totals selected by Execution for the resumed session. Only Codex and Copilot consume it, subtracting it from their cumulative resumed-session snapshot to report this invocation's delta. |
+| `allowedTools` | list of string | Claude forwards its established tool option; Codex, Cursor, Copilot, Antigravity, and fake adapters do not read it. |
+| `maxTurns` | integer, optional | Claude forwards its established turn option; Codex, Cursor, Copilot, Antigravity, and fake adapters do not read it. |
+| `resumeSessionId` | string, optional | Opaque prior-session reference selected by Execution only when the resolved adapter declares resume support and its configured runner identity matches the prior session. Claude, Codex, Cursor, Copilot, and Antigravity each pass it in their own vendor-supported resume shape while still forwarding the complete current prompt; generic command and fake runners do not manufacture or interpret it. |
+| `usageBaseline` | `{input, output, cacheRead?, cacheWrite?}`, optional | Previous per-invocation usage totals selected by Execution for the resumed session. Codex, Copilot, and Antigravity consume it, subtracting it from their cumulative resumed-session snapshot to report this invocation's delta. |
 
 **AgentRunnerResult**
 
@@ -243,7 +236,13 @@ component's responsibility.
 - Resume failure never causes a fresh-session fallback. Vendor adapters do
   not classify unavailable-session signals, including free-form stderr; all
   resume errors follow the normal failed/ambiguous Run path without replay.
-- There is no scenario "consumption": a matched rule can resolve the same
-  way for every request that matches its `when` clause; nothing marks a
-  rule as already used or advances it to a different outcome after one
-  match.
+- Antigravity uses nested stream-json results, rejects non-SUCCESS, structured permission denials,
+  missing final answers and changed resume IDs. Its usage is cumulative, input
+  excludes cache reads, and thinking is included in output. It subtracts the
+  supplied baseline without estimating cost or classifying unobserved quota errors.
+- Antigravity injects workspace `.agents/mcp_config.json` through prepare/cleanup,
+  refuses existing config and overlapping workspace invocations, and removes only
+  its own file after every exit. Failed MCP startup has no structured CLI signal.
+  Read-only write_file denial does not prevent shell writes. Auth remains a failure.
+- Fake scenarios have no consumption: the same matching context can resolve the
+  same rule repeatedly without advancing state.

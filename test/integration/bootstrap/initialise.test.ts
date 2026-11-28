@@ -189,6 +189,8 @@ describe('target initialise root', () => {
     expect(dockerfile).toContain('@openai/codex');
     expect(dockerfile).toContain('gh');
     expect(dockerfile).toContain('cursor.com/install');
+    expect(dockerfile).toContain('https://antigravity.google/cli/install.sh');
+    expect(dockerfile).toContain('--dir /usr/local/bin');
     expect(dockerfile).toContain('npm run build:docker');
     expect(dockerfile).toContain('dist/src/main.js');
     expect(dockerfile).toContain('/etc/codex/requirements.toml');

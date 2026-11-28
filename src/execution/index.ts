@@ -85,3 +85,5 @@ export { createRepositoryAssignments } from './application/repository-assignment
 export * from './contracts/candidate.js';
 
 export * from './contracts/maintenance.js';
+
+export { createAntigravityRunner } from './infrastructure/runners/antigravity.js';

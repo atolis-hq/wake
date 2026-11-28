@@ -2,6 +2,18 @@ import { z } from 'zod';
 import { RunnerKind } from './vocabulary.js';
 
 const isReservedFlag = (arg: string) => arg === '--output-format' || arg === '--resume';
+const antigravityReservedFlags = new Set([
+  '--output-format',
+  '--input-format',
+  '--resume',
+  '--conversation',
+  '--continue',
+  '-r',
+  '-c',
+  '--print',
+  '--prompt',
+  '-p',
+]);
 const agentRunnerBase = {
   model: z.string().trim().min(1).optional(),
   effort: z.string().trim().min(1).optional(),
@@ -31,12 +43,23 @@ export const executionConfigSchema = z
             commandRunner(RunnerKind.CodexCli),
             commandRunner(RunnerKind.CursorCli),
             commandRunner(RunnerKind.CopilotCli),
+            commandRunner(RunnerKind.AntigravityCli),
             commandRunner(RunnerKind.Command),
             z.object({ kind: z.literal(RunnerKind.Fake), ...agentRunnerBase }).strict(),
           ])
-          .refine((value) => !value.args.some(isReservedFlag), {
-            message: 'args must not contain --output-format or --resume',
-          }),
+          .refine(
+            (value) =>
+              !value.args.some((arg) =>
+                value.kind === RunnerKind.AntigravityCli
+                  ? antigravityReservedFlags.has(arg.split('=')[0] ?? arg) ||
+                    antigravityReservedFlags.has(`-${arg.split('=')[0] ?? arg}`)
+                  : isReservedFlag(arg),
+              ),
+            {
+              message:
+                'args must not override output or resume controls (or Antigravity print/input controls)',
+            },
+          ),
       )
       .default({}),
     runnerPools: z
