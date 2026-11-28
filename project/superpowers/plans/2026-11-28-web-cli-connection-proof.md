@@ -59,3 +59,18 @@ After the operator accepts the live proof and UX, matching provider connections
 can become individually scoped factory tasks. A provider needing a new interaction
 mechanism should first get a probe task rather than silently extending the shared
 setup protocol. The first proof intentionally supports device-code approval only.
+
+## Presentation refinement
+
+The configuration view now uses aligned tool/account/status/action rows instead
+of large cards. Setup expands inline with a Sign in / Configure / Verify stepper,
+a provider approval link and a copyable one-time code. Troubleshooting is
+progressively disclosed. Twenty focused Connections/app web tests cover these
+states, copying and clipboard failure, refresh, cancellation and details.
+
+Desktop and 390-pixel mobile browser previews cover the connected, approval,
+configuration, verification and completion states. The approval previews use an
+example code through browser request interception; they do not start another
+login or change the saved account. Browser clipboard copying was verified, with
+no page errors or horizontal overflow. The earlier real login/restart proof
+remains the evidence for authentication and persistence.

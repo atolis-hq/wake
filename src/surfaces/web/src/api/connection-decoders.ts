@@ -36,3 +36,6 @@ export const decodeConnections = (value: unknown) => z.array(connectionSchema).p
 export const decodeConnectionCheck = (value: unknown) => connectionCheckSchema.parse(value);
 
 export const decodeSetupSession = (value: unknown) => sessionSchema.parse(value);
+
+export type ConnectionView = z.infer<typeof connectionSchema>;
+export type ConnectionSession = z.infer<typeof sessionSchema>;

@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WakeApiClient } from '../src/api/client.js';
 import { ApiClientContext } from '../src/api/context.js';
 import { ConnectionsPage } from '../src/features/connections/connections.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 const time = '2026-11-28T16:00:00.000Z';
 
 function fixture(phase?: string, canConnect = true) {
@@ -74,7 +77,7 @@ describe('Connections page', () => {
     const view = mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
     expect(await screen.findByText('ABCD-1234')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'GitHub device approval' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Open approval page' }).getAttribute('href')).toBe(
       'https://github.com/login/device',
     );
     view.unmount();
@@ -134,6 +137,41 @@ describe('Connections page', () => {
     view.unmount();
     fixture('succeeded').mount();
     await waitFor(() => expect(screen.getByText('Setup complete')).toBeTruthy());
-    expect(screen.queryByRole('link', { name: 'GitHub device approval' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open approval page' })).toBeNull();
+  });
+  it('presents the approval task, current step and copyable one-time code', async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    fixture('awaiting-approval').mount();
+    expect(await screen.findByRole('region', { name: 'Setup for GitHub CLI' })).toBeTruthy();
+    expect(screen.getByText('Approve access in your browser')).toBeTruthy();
+    const progress = screen.getByRole('list', { name: 'Connection setup progress' });
+    expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain('Sign in');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+    expect(await screen.findByText('Code copied')).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith('ABCD-1234');
+  });
+
+  it('gives a manual copy instruction when clipboard access is unavailable', async () => {
+    vi.stubGlobal('navigator', {
+      clipboard: {
+        writeText: async () => {
+          throw new Error('denied');
+        },
+      },
+    });
+    fixture('awaiting-approval').mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy code' }));
+    expect(await screen.findByText('Select the code above and copy it manually.')).toBeTruthy();
+  });
+
+  it('keeps troubleshooting details out of the initial configuration layout', async () => {
+    fixture().mount();
+    const summary = await screen.findByText('Connection details');
+    expect(summary.closest('details')?.open).toBe(false);
+    expect(screen.getByRole('heading', { name: 'Tool accounts' })).toBeTruthy();
+    expect(screen.getByText('Not checked')).toBeTruthy();
+    fireEvent.click(summary);
+    expect(summary.closest('details')?.open).toBe(true);
   });
 });

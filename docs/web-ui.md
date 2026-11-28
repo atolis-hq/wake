@@ -121,6 +121,13 @@ For development preview instructions, see [Developing Wake](development.md#devel
 
 ## Connections
 
+Connections are presented as compact settings rows showing the tool, execution
+environment, verified account, connection status, and individual actions. Active
+setup expands beneath its row with Sign in, Configure, and Verify progress,
+a copyable one-time code, and a button opening the provider's approval page.
+Clipboard failures give a manual-copy instruction. Operational details and
+troubleshooting guidance stay in expandable sections.
+
 The Connections page currently supports GitHub CLI on github.com. Check the
 connection to verify the effective account, or choose Connect/Reconnect to start
 a device login. Open the displayed GitHub approval link in your browser and enter
