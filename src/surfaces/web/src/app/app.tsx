@@ -7,6 +7,7 @@ import { ApiClientContext } from '../api/context.js';
 import { AppShell } from '../components/app-shell.js';
 import { Board } from '../features/board/board.js';
 import { ConfigurationPage } from '../features/configuration/configuration.js';
+import { ConnectionsPage } from '../features/connections/connections.js';
 import { EventsPage } from '../features/events/events.js';
 import { HealthPage } from '../features/health/health.js';
 import { ObservabilityPage } from '../features/observability/observability.js';
@@ -118,6 +119,7 @@ function AppRoutes() {
         <Route path="/runs" element={<RunsList />} />
         <Route path="/runs/:runId" element={<RunDetail />} />
         <Route path="/observability" element={<ObservabilityPage />} />
+        <Route path="/connections" element={<ConnectionsPage />} />
         <Route path="/health" element={<HealthPage />} />
         <Route path="/configuration" element={<ConfigurationPage />} />
         <Route path="*" element={<Navigate to="/board" replace />} />

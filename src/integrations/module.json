@@ -9,7 +9,8 @@
     "activities",
     "orchestration",
     "execution",
-    "conversations"
+    "conversations",
+    "connections"
   ],
   "publicEntry": "./index.ts",
   "namespaces": {

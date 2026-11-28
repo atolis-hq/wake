@@ -7,8 +7,8 @@ export interface SandboxSetupDependencies {
   readonly runInteractive: (command: string, arguments_: readonly string[]) => Promise<void>;
   readonly ensureSshKey: () => Promise<void>;
   readonly prepareCodexHome: () => Promise<void>;
-  /** Sets the global git author from the authenticated GitHub account. */
-  readonly configureGitIdentity: () => Promise<void>;
+  /** Uses the shared connection service, including git credentials and author identity. */
+  readonly configureRepositoryAccess: () => Promise<void>;
   readonly log: (message: string) => void;
 }
 
@@ -22,10 +22,7 @@ export async function runSandboxSetup(deps: SandboxSetupDependencies): Promise<v
     deps.log(
       'Use a dedicated GitHub identity with only the repository access Wake needs when possible.',
     );
-    await deps.runInteractive('gh', ['auth', 'login']);
-    await deps.runInteractive('gh', ['auth', 'setup-git']);
-    // Without an identity the first agent commit fails and each agent improvises its own.
-    await deps.configureGitIdentity();
+    await deps.configureRepositoryAccess();
   } else {
     deps.log('Skipping GitHub auth setup.');
   }

@@ -27,3 +27,5 @@ export * from './triggers.js';
 export * from './work.js';
 
 export * from './workflow-diagram.js';
+
+export * from './connections.js';

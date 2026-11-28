@@ -118,3 +118,35 @@ maintenance recovery. Use it to investigate provider or runner problems and
 inspect maintenance status. Available recovery actions depend on the condition.
 
 For development preview instructions, see [Developing Wake](development.md#development-preview-with-a-remote-api).
+
+## Connections
+
+The Connections page currently supports GitHub CLI on github.com. Check the
+connection to verify the effective account, or choose Connect/Reconnect to start
+a device login. Open the displayed GitHub approval link in your browser and enter
+the code; approval does not require a terminal or a callback to the Wake server.
+Wake then configures git credentials and the git author and verifies the identity.
+Repository-specific permissions and separately configured integration tokens are
+not established by a successful CLI login. GitHub integrations that loaded a token
+at startup may need a Wake restart to use newly saved credentials.
+
+Setup runs in the UI process's execution environment and credential home. Normal
+sandbox delegation therefore stores credentials in the sandbox's persistent home;
+explicit --no-sandbox uses the current runtime home. An environment token takes
+precedence over saved credentials, so browser login is disabled when one controls
+authentication. Update that token in the execution environment instead.
+
+Refreshing or leaving the page does not cancel setup. Reopening Connections
+reattaches to the current session. Cancel explicitly stops the login process;
+credentials already written by the CLI are not revoked. Sessions time out after
+ten minutes and completed sessions are retained in server memory for up to one
+hour (at most 100 sessions). Approval codes are removed when setup settles.
+Server restarts lose setup sessions: check the connection before retrying. Runner
+resumption is a separate operator action.
+
+Web and terminal setup serialize mutation using .wake-setup.lock in the effective
+GitHub CLI config directory (GH_CONFIG_DIR, or XDG_CONFIG_HOME/gh, or ~/.config/gh).
+A lock is never stolen merely because it is old. After an unclean termination,
+stop any surviving login process and confirm no setup is running before removing
+a stale lock. Another live setup must finish or be cancelled before retrying.
+Credentials and raw CLI output are not exposed through the session API.

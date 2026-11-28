@@ -68,6 +68,7 @@ design notes do not describe the active implementation.
 | `resources` | External-resource facts and work correlation. |
 | `activities` | Activity contracts and PR/review activities. |
 | `orchestration` | Compiled workflows, instances, activations, waits, watches, and retry policy. |
+| `connections` | Operator CLI setup sessions, authentication checks, cancellation, and credential-store concurrency. |
 | `execution` | Runs, runner adapters, workspaces, leases, cancellation, recovery, and transcripts. |
 | `control-plane` | Intake, bounded advancement, selection, schedules, quotas, and hosts. |
 | `integrations` | Provider polling, translation, artifacts, and delivery. |

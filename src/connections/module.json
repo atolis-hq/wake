@@ -1,0 +1,7 @@
+{
+  "name": "connections",
+  "kind": "domain",
+  "dependencies": ["kernel"],
+  "publicEntry": "./index.ts",
+  "namespaces": { "events": [], "config": [], "relations": [], "streams": [] }
+}

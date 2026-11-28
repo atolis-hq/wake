@@ -1,0 +1,27 @@
+# GitHub CLI connection fixture
+
+`gh.mjs` is a permanent zero-token CLI fake for composed setup tests. It runs as
+a real child process under the configured runtime environment. Approval requires
+an explicit `approve` file in its isolated `GH_CONFIG_DIR`; it then saves a
+fixture identity marker for another process or service to inspect. Real git runs
+with an isolated `GIT_CONFIG_GLOBAL`.
+
+The split device-challenge text follows actual captures from host gh 2.100.0 and
+sandbox gh 2.106.0 on 2026-11-28. Device codes are replaced with `ABCD-1234`.
+No real token, credential file or account data is included.
+
+Focused checks:
+
+```sh
+npx vitest run --config vitest.unit.config.ts test/unit/connections test/unit/integrations/connection-setup.test.ts
+npx vitest run --config vitest.integration.config.ts test/integration/surfaces/connections.test.ts
+npm run test:web -- connections.test.tsx
+```
+
+For live validation, serve the built UI in a disposable Wake sandbox with a
+fresh persistent home, no token environment variables, no enabled integrations
+or triggers, and operator authentication enabled. Use Connections to check the
+initial state, connect, and reload while approval is pending. Have the operator
+approve the device code in their browser. Verify the final identity with a
+separate CLI process, then restart the sandbox and check again from the UI.
+Never point this experiment at the operator's production credential home.

@@ -71,3 +71,5 @@ export { createDelegationOutputs } from './application/delegation-outputs.js';
 export * from './application/delivery-integration-verification.js';
 
 export { createFailingCheckNamesReader } from './github/application/failing-check-names.js';
+
+export { createConnectionAdapter } from './github/infrastructure/connection-setup.js';

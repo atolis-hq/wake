@@ -143,6 +143,17 @@ export function createSurfaceHttpServer(options: SurfaceHttpServerOptions): Fast
       protectedApi.addHook('onRequest', async (request, reply) => {
         if (!authDisabled && request.session.get(SurfaceSessionAttribute.Operator) !== true)
           return reply.code(401).send({ status: 401, title: 'Unauthorized' });
+        if (request.url.startsWith('/api/v1/connections')) {
+          reply.header('cache-control', 'no-store');
+          const origin = request.headers.origin;
+          if (
+            request.method === 'POST' &&
+            (request.headers['sec-fetch-site'] === 'cross-site' ||
+              (origin !== undefined &&
+                origin !== new URL(`${request.protocol}://${request.host}`).origin))
+          )
+            return reply.code(403).send({ status: 403, title: 'Forbidden' });
+        }
       });
       const dispatchProtected: RouteHandlerMethod = async (request, reply) => {
         const controller = new AbortController();
