@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   RunnerUsageReasonValue,
   RunnerUsageStateValue,
@@ -22,8 +23,10 @@ const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 /** Colour steps on how close the limit is, not on a fixed palette per series. */
 const tone = (percent: number) => (percent >= 90 ? 'bad' : percent >= 75 ? 'warning' : 'good');
 
-function relativeTime(iso: string, now = Date.now()) {
-  const minutes = Math.max(0, Math.round((new Date(iso).getTime() - now) / 60_000));
+export function relativeTime(iso: string, now: number) {
+  const remaining = new Date(iso).getTime() - now;
+  if (remaining <= 0) return 'reset due';
+  const minutes = Math.round(remaining / 60_000);
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const rest = minutes % 60;
@@ -32,10 +35,21 @@ function relativeTime(iso: string, now = Date.now()) {
   return `${rest}m`;
 }
 
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 function Reset({ at }: { readonly at: string }) {
+  const now = useNow();
+  const left = relativeTime(at, now);
   return (
     <span className={styles.usageReset}>
-      resets in {relativeTime(at)} · <time dateTime={at}>{when(at)}</time>
+      {left === 'reset due' ? left : `resets in ${left}`} · <time dateTime={at}>{when(at)}</time>
     </span>
   );
 }
@@ -53,7 +67,7 @@ function UsageBar({
   readonly note?: string;
   readonly resetsAt?: string | undefined;
 }) {
-  const clamped = clampPercent(percent);
+  const clamped = Math.round(clampPercent(percent));
   return (
     <div className={styles.usageRow}>
       <div className={styles.usageHeading}>
@@ -66,7 +80,7 @@ function UsageBar({
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(clamped)}
+        aria-valuenow={clamped}
         aria-valuetext={valueText}
       >
         <div
@@ -123,7 +137,7 @@ export function UsagePanel({ usage }: { readonly usage: RunnerUsageView }) {
         const used =
           item.used ??
           (limit !== undefined && item.remaining !== undefined
-            ? limit - item.remaining
+            ? Math.max(0, limit - item.remaining)
             : undefined);
         const text = [
           used !== undefined && `${amount(used, item.unit)} used`,
@@ -153,9 +167,11 @@ export function UsagePanel({ usage }: { readonly usage: RunnerUsageView }) {
         );
       })}
       {usage.details.map((item) => (
-        <div key={item.label} className={`${styles.usageRow} ${styles.usageHeading}`}>
-          <span>{item.label}</span>
-          <span>{item.value}</span>
+        <div key={item.label} className={styles.usageRow}>
+          <div className={styles.usageHeading}>
+            <span>{item.label}</span>
+            <span>{item.value}</span>
+          </div>
         </div>
       ))}
     </section>
