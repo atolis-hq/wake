@@ -2,10 +2,11 @@ import { EventActorKind, correlationId, type CommandContext } from '@atolis-hq/e
 import { ExecutionCancellationReason, type ActiveRunCancellation } from '../../execution/index.js';
 import { type Clock, type IdGenerator } from '../../kernel/index.js';
 import type { WorkflowInstanceView } from '../../orchestration/index.js';
-import type { WorkItemId, WorkItemView } from '../../work/index.js';
+import { WorkStatus, type WorkItemId, type WorkItemView } from '../../work/index.js';
 import { ControlStreamKind } from '../contracts/streams.js';
 
 interface WorkPort {
+  list(): Promise<readonly WorkItemView[]>;
   get?(id: WorkItemId): Promise<WorkItemView | null>;
   close(workItemId: WorkItemId, reason: string, context: CommandContext): Promise<WorkItemView>;
   cancel(workItemId: WorkItemId, reason: string, context: CommandContext): Promise<WorkItemView>;
@@ -70,6 +71,19 @@ export function createWorkCancellationPolicy(
         context,
       );
     }
+    for (const child of await openDelegatedChildren(work, workItemId)) {
+      const childReason = `parent ${workItemId}: ${reason}`;
+      await conclude(
+        child.workItemId,
+        childReason,
+        (childContext) =>
+          executionReason === ExecutionCancellationReason.WorkClosed
+            ? work.close(child.workItemId, childReason, childContext)
+            : work.cancel(child.workItemId, childReason, childContext),
+        executionReason,
+        blockReasonPrefix,
+      );
+    }
     return concluded;
   }
 
@@ -95,6 +109,34 @@ export function createWorkCancellationPolicy(
   };
 }
 
+/** Recover partial cascades without repeating a terminal parent's conclusion. */
+export async function reconcileDelegatedWorkConclusions(
+  work: Required<Pick<WorkPort, 'list' | 'get'>>,
+  policy: WorkConclusionPolicy,
+): Promise<void> {
+  const candidates = (await work.list())
+    .filter((item) => item.state === WorkStatus.Open && item.delegation !== undefined)
+    .sort((a, b) => a.delegation!.ancestors.length - b.delegation!.ancestors.length);
+  const failures: unknown[] = [];
+  let attempted = 0;
+  for (const candidate of candidates) {
+    if (attempted >= 100) break;
+    try {
+      const child = await work.get(candidate.workItemId);
+      if (child?.state !== WorkStatus.Open || child.delegation === undefined) continue;
+      const parent = await work.get(child.delegation.parentWorkItemId);
+      if (parent === null || parent.state === WorkStatus.Open) continue;
+      attempted++;
+      const reason = `parent ${parent.workItemId} is ${parent.state} (recovered conclusion)`;
+      if (parent.state === WorkStatus.Closed) await policy.closeWork(child.workItemId, reason);
+      else await policy.cancelWork(child.workItemId, reason);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw new AggregateError(failures, 'Delegated work conclusions failed');
+}
+
 function commandContext(clock: Clock, ids: IdGenerator, cause: string): CommandContext {
   return {
     commandId: ids.next('command'),
@@ -102,4 +144,10 @@ function commandContext(clock: Clock, ids: IdGenerator, cause: string): CommandC
     occurredAt: clock.now().toISOString(),
     actor: { kind: EventActorKind.System, id: ControlStreamKind.Global },
   };
+}
+
+async function openDelegatedChildren(work: WorkPort, parent: WorkItemId) {
+  return (await work.list()).filter(
+    (child) => child.state === WorkStatus.Open && child.delegation?.parentWorkItemId === parent,
+  );
 }

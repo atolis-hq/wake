@@ -12,7 +12,7 @@ import {
 import { resourceCapability, resourceKind } from '../../../src/resources/index.js';
 import { WorkStatus } from '../../../src/work/index.js';
 import { TestWorld } from '../../e2e/support/world.js';
-import { resId } from '../../support/identities.js';
+import { resId, workId } from '../../support/identities.js';
 
 const CLOSED = 'work.item-closed';
 
@@ -401,3 +401,41 @@ describe('workflow routes that conclude work (real services)', () => {
     expect(await world.events(CLOSED)).toHaveLength(1);
   });
 });
+
+it.each([WorkStatus.Closed, WorkStatus.Cancelled])(
+  'concludes idle, blocked and completed delegated WorkItems when their parent is %s',
+  async (outcome) => {
+    const { world, workItemId: parent } = await setup({ only: stage({ done: { then: 'done' } }) });
+    const children = [];
+    for (const kind of ['idle', 'blocked', 'completed']) {
+      const child = await world.work.create(
+        {
+          workItemId: workId(`delegated-${kind}`),
+          objective: kind,
+          delegation: { parentWorkItemId: parent, rootWorkItemId: parent, ancestors: [parent] },
+        },
+        {
+          commandId: `create-${kind}`,
+          correlationId: correlationId('delegated'),
+          occurredAt: world.clock.now().toISOString(),
+          actor: { kind: 'system', id: 'test' },
+        },
+      );
+      children.push(child);
+      if (kind === 'idle') continue;
+      const instance = await world.startWorkflow({
+        workItemId: child.workItemId,
+        workflowName: 'main',
+      });
+      if (kind === 'blocked') await world.blockWorkflow(instance.workflowInstanceId, 'blocked');
+      else await world.advanceUntilSettled(child.workItemId);
+      expect((await world.viewWorkflow(instance.workflowInstanceId))?.status).toBe(
+        kind === 'blocked' ? WorkflowStatus.Blocked : WorkflowStatus.Completed,
+      );
+    }
+    if (outcome === WorkStatus.Closed) await world.closeWork(parent);
+    else await world.cancelWork(parent);
+    for (const child of children)
+      expect((await world.viewWork(child.workItemId))?.state).toBe(outcome);
+  },
+);

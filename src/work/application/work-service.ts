@@ -20,6 +20,7 @@ import { WorkIndex, type DeliverySnapshot } from './work-index.js';
 import { WorkRepository } from './work-repository.js';
 
 export interface WorkService {
+  list(): Promise<readonly WorkItemView[]>;
   create(command: CreateWorkItem, context: CommandContext): Promise<WorkItemView>;
   revise(command: ReviseWorkObjective, context: CommandContext): Promise<WorkItemView>;
   link(command: LinkWorkItems, context: CommandContext): Promise<WorkItemView>;
@@ -65,8 +66,8 @@ export function createWorkService(journal: EventJournal): WorkService {
   ) => changeWorkItem(repository, workItemId, context, draft, allowMissing, requireOpen);
 
   return {
+    list: () => index.list(),
     async create(command, context) {
-      const loaded = await repository.load(command.workItemId);
       await assertDelegationAncestry(repository, command);
       const draft = workDraft(context, {
         eventType: WorkEventType.ItemCreated,
@@ -76,7 +77,6 @@ export function createWorkService(journal: EventJournal): WorkService {
           ...(command.tags === undefined ? {} : { tags: command.tags }),
         },
       });
-      if (loaded.view !== null) return change(command.workItemId, context, draft, true);
       return change(command.workItemId, context, draft, true);
     },
     revise(command, context) {
