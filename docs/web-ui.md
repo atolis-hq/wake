@@ -195,10 +195,12 @@ resumption is a separate operator action.
 ### Provider usage
 
 Each connection row also shows live usage for the CLI where the provider exposes
-it: percent used and reset time per window (Claude session, weekly and per-model
-weekly; Codex windows, with the length taken from the response), spend balances
-(Cursor plan usage in USD, Codex credits) and detail rows (Copilot plan and quota
-reset date). The data comes from `GET /api/v1/runners/usage`; `POST
+it. Windows, and balances with a known limit, are drawn as bars (green, amber from
+75 percent, red from 90) with a reset countdown and time beneath; everything else is
+shown as plain label/value rows. The data is percent used and reset time per window
+(Claude session, weekly and per-model weekly; Codex windows, with the length taken
+from the response), spend balances (Cursor plan usage in USD, Codex credits) and
+detail rows (Copilot plan and quota reset date). The data comes from `GET /api/v1/runners/usage`; `POST
 /api/v1/runners/usage/commands/refresh` forces a re-read.
 
 Usage readers are unofficial, may change or disappear, and read the saved login

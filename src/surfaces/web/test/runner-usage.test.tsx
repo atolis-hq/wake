@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WakeApiClient } from '../src/api/client.js';
 import { ApiClientContext } from '../src/api/context.js';
 import { ConnectionsPage } from '../src/features/connections/connections.js';
+import { relativeTime } from '../src/features/connections/usage-panel.js';
 
 afterEach(cleanup);
 const time = '2026-11-28T16:00:00.000Z';
@@ -85,9 +86,16 @@ describe('Connection usage', () => {
         detail: 'x',
       },
     ]);
-    expect(await screen.findByText(/5-hour session: 13% used/)).toBeTruthy();
+    expect(await screen.findByText('13% used')).toBeTruthy();
+    expect(
+      screen.getByRole('meter', { name: '5-hour session' }).getAttribute('aria-valuenow'),
+    ).toBe('13');
+    expect(screen.getByRole('meter', { name: 'Plan usage' }).getAttribute('aria-valuenow')).toBe(
+      '63',
+    );
     expect(screen.getByText(/\$12\.50 used, \$7\.50 remaining, of \$20\.00/)).toBeTruthy();
-    expect(screen.getByText('Quota resets: 2026-12-01')).toBeTruthy();
+    expect(screen.getByText('Quota resets')).toBeTruthy();
+    expect(screen.getByText('2026-12-01')).toBeTruthy();
     expect(screen.getByText('Usage not available for this tool.')).toBeTruthy();
   });
 
@@ -118,5 +126,47 @@ describe('Connection usage', () => {
     mount('fail');
     expect(await screen.findByText('Claude Code')).toBeTruthy();
     expect(screen.queryByText(/% used/)).toBeNull();
+  });
+});
+
+describe('Usage bars', () => {
+  it('colours by the rounded percent, clamps, and falls back without a limit', async () => {
+    mount([
+      {
+        state: 'usage-available',
+        connectionId: 'claude-cli',
+        readAt: time,
+        windows: [
+          { label: 'Low', percentUsed: 74.6 },
+          { label: 'High', percentUsed: 89.6 },
+          { label: 'Over', percentUsed: 140 },
+        ],
+        balances: [
+          { label: 'Topped up', unit: 'USD', remaining: 25, limit: 20 },
+          { label: 'Unbounded', unit: 'credits', remaining: 5 },
+        ],
+        details: [],
+      },
+    ]);
+    await screen.findByText('Low');
+    const tone = (name: string) =>
+      screen.getByRole('meter', { name }).firstElementChild?.getAttribute('data-tone');
+    expect(tone('Low')).toBe('warning');
+    expect(tone('High')).toBe('bad');
+    expect(screen.getByRole('meter', { name: 'Over' }).getAttribute('aria-valuenow')).toBe('100');
+    expect(screen.getByRole('meter', { name: 'Topped up' }).getAttribute('aria-valuenow')).toBe(
+      '0',
+    );
+    expect(screen.queryByRole('meter', { name: 'Unbounded' })).toBeNull();
+    expect(screen.getByText('5 credits remaining')).toBeTruthy();
+  });
+
+  it('formats reset countdowns and never claims a past reset is imminent', () => {
+    const now = Date.parse(time);
+    const at = (ms: number) => new Date(now + ms).toISOString();
+    expect(relativeTime(at(40 * 60_000), now)).toBe('40m');
+    expect(relativeTime(at(218 * 60_000), now)).toBe('3h 38m');
+    expect(relativeTime(at(55 * 3_600_000), now)).toBe('2d 7h');
+    expect(relativeTime(at(-2 * 3_600_000), now)).toBe('reset due');
   });
 });
