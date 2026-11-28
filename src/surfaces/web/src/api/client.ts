@@ -37,6 +37,7 @@ import {
   decodeWebhookSetup,
 } from './system-decoders.js';
 import { decodeOrphanedInstructions, decodeTrigger, decodeTriggers } from './trigger-decoders.js';
+import { decodeRunnerUsage } from './usage-decoders.js';
 
 export class ApiProblem extends Error {
   constructor(readonly problem: WakeProblemDetails) {
@@ -363,6 +364,13 @@ export class WakeApiClient {
         key,
         decodeSetupSession,
       ),
+  };
+
+  readonly runnerUsage = {
+    list: (signal?: AbortSignal) =>
+      this.get('/runners/usage', resourceDecoder(decodeRunnerUsage), signal),
+    refresh: (key: string) =>
+      this.command('/runners/usage/commands/refresh', key, decodeRunnerUsage),
   };
 
   readonly system = {

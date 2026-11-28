@@ -13,6 +13,10 @@ import {
   createCodexConnectionAdapter,
   createCopilotConnectionAdapter,
   createCursorConnectionAdapter,
+  createRunnerUsageReaders,
+  createRunnerUsageService,
+  createUsageGateway,
+  type RunnerUsageService,
 } from '../execution/index.js';
 import { createConnectionAdapter } from '../integrations/index.js';
 import type { CompositionRoot } from './composition-root.js';
@@ -24,6 +28,30 @@ export function connectionSetup(root: CompositionRoot) {
   if (!service) {
     service = createConnectionSetup({ environment: process.env });
     services.set(root, service);
+  }
+  return service;
+}
+
+const usageServices = new WeakMap<CompositionRoot, RunnerUsageService>();
+
+/** Usage readers use the same runtime home as setup, so they read what Connections wrote. */
+export function createRunnerUsage(options: {
+  readonly environment: NodeJS.ProcessEnv;
+  readonly fetch?: typeof fetch;
+}) {
+  return createRunnerUsageService({
+    readers: createRunnerUsageReaders({
+      environment: options.environment,
+      gateway: createUsageGateway(options.fetch ? { fetch: options.fetch } : {}),
+    }),
+  });
+}
+
+export function runnerUsage(root: CompositionRoot) {
+  let service = usageServices.get(root);
+  if (!service) {
+    service = createRunnerUsage({ environment: process.env });
+    usageServices.set(root, service);
   }
   return service;
 }

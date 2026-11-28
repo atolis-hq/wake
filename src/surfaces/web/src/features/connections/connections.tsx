@@ -16,6 +16,13 @@ export function ConnectionsPage({ embedded = false }: { readonly embedded?: bool
       query.state.data?.data.some((item) => isSetupRunning(item.session?.phase)) ? 1000 : false,
     gcTime: 0,
   });
+  // Usage is best-effort: a failure here must not break the connections list.
+  const usage = useQuery({
+    queryKey: ['connections', 'usage'],
+    queryFn: ({ signal }) => client.runnerUsage.list(signal),
+    retry: false,
+    gcTime: 0,
+  });
   const command = useMutation({
     mutationFn: async (input: ConnectionAction) => {
       const requestId = crypto.randomUUID();
@@ -58,6 +65,7 @@ export function ConnectionsPage({ embedded = false }: { readonly embedded?: bool
               <ConnectionRow
                 key={connection.id}
                 connection={connection}
+                usage={usage.data?.data.find((item) => item.connectionId === connection.id)}
                 pending={command.isPending}
                 command={(input) => command.mutate(input)}
               />

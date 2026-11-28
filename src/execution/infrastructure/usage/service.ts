@@ -1,0 +1,53 @@
+import {
+  RunnerUsageUnavailableReason,
+  type RunnerUsageReader,
+  type RunnerUsageReport,
+  type RunnerUsageService,
+} from '../../contracts/runner-usage.js';
+import { unavailable } from './gateway.js';
+
+export const runnerUsageTtlMs = 10 * 60_000;
+
+/**
+ * Live, in-memory readings. Reads are lazy: a fresh cache entry makes no provider
+ * call, and the gateway's per-credential back-off also bounds forced refreshes.
+ */
+export function createRunnerUsageService(options: {
+  readonly readers: readonly RunnerUsageReader[];
+  readonly now?: () => number;
+  readonly ttlMs?: number;
+}): RunnerUsageService {
+  const now = options.now ?? Date.now;
+  const ttl = options.ttlMs ?? runnerUsageTtlMs;
+  const cache = new Map<string, { readonly at: number; readonly report: RunnerUsageReport }>();
+  const inflight = new Map<string, Promise<RunnerUsageReport>>();
+
+  function load(reader: RunnerUsageReader, force: boolean): Promise<RunnerUsageReport> {
+    const cached = cache.get(reader.connectionId);
+    if (cached && !force && now() - cached.at < ttl) return Promise.resolve(cached.report);
+    const running = inflight.get(reader.connectionId);
+    if (running) return running;
+    const started = (async (): Promise<RunnerUsageReport> => {
+      let reading;
+      try {
+        reading = await reader.read(new AbortController().signal);
+      } catch {
+        // A failing reader degrades only its own entry.
+        reading = unavailable(RunnerUsageUnavailableReason.Unavailable);
+      }
+      const at = now();
+      const report = {
+        ...reading,
+        connectionId: reader.connectionId,
+        readAt: new Date(at).toISOString(),
+      } as RunnerUsageReport;
+      cache.set(reader.connectionId, { at, report });
+      return report;
+    })().finally(() => inflight.delete(reader.connectionId));
+    inflight.set(reader.connectionId, started);
+    return started;
+  }
+
+  const all = (force: boolean) => Promise.all(options.readers.map((reader) => load(reader, force)));
+  return { list: () => all(false), refresh: () => all(true) };
+}

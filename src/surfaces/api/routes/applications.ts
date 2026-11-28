@@ -1,5 +1,5 @@
 import type { ConnectionSetupService } from '../../../connections/index.js';
-import type { RunStatus } from '../../../execution/index.js';
+import type { RunnerUsageService, RunStatus } from '../../../execution/index.js';
 import type { AnalyticsReport, ReportDescriptor, ReportWindowId } from '../../../kernel/index.js';
 import type {
   ApiCommandResult,
@@ -72,6 +72,7 @@ export interface ApiApplications {
     ConnectionSetupService,
     'list' | 'check' | 'start' | 'get' | 'cancel' | 'submitInput'
   >;
+  readonly runnerUsage?: RunnerUsageService;
   readonly now: () => string;
   readonly board?: {
     list(query: CollectionQuery): Promise<
