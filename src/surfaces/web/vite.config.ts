@@ -23,6 +23,7 @@ export default defineConfig({
       '/api': {
         target: process.env.WAKE_UI_API_TARGET ?? 'http://127.0.0.1:4317',
         changeOrigin: true,
+        xfwd: true,
         cookieDomainRewrite: '',
       },
     },

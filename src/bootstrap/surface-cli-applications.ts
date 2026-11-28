@@ -8,12 +8,14 @@ import {
 import { withFileLock } from '@atolis-hq/eventing-filesystem';
 import type { FastifyInstance } from 'fastify';
 import { execFile as nodeExecFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { access, copyFile, mkdir, writeFile as writeFileContent } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { inspect, promisify } from 'node:util';
 import { BuiltInActivityName, agentActivityDefinition } from '../activities/index.js';
 import { FileArtifactMcpSessionStore } from '../artifacts/index.js';
+import { SetupInteractionKind, SetupPhase, isSetupActive } from '../connections/index.js';
 import {
   IntakeHost,
   ResidentHost,
@@ -76,6 +78,7 @@ import { workItemId } from '../work/index.js';
 import { createArtifactMcpServerForSession } from './artifact-mcp.js';
 import { createDiagnosticRoot, type CompositionRoot } from './composition-root.js';
 import { loadConfig } from './config/load-config.js';
+import { connectionSetup } from './connection-setup.js';
 import { doctorProcessorHealth } from './doctor-processor-health.js';
 import { createNpmUpdatePort } from './npm-update-port.js';
 import { resolveWakePaths } from './paths.js';
@@ -561,6 +564,7 @@ function createHttpStarter(
       webhookReceiver: createProviderWebhookReceiver(root.providers, root.requestImmediatePoll),
       ...(assets === undefined ? {} : { assets }),
     });
+    server.addHook('preClose', () => connectionSetup(root).close());
     servers.add(server);
     try {
       await server.listen({
@@ -859,9 +863,7 @@ function createOperationalApplications(root: CompositionRoot) {
     },
     sandboxSetup: async (arguments_: readonly string[]) => {
       if (arguments_.length > 0) throw new Error('wake sandbox-setup accepts no arguments');
-      await runSandboxSetup(
-        createSandboxSetupDependencies(root.config.host.sandbox.containerHomeMountPath),
-      );
+      await runSandboxSetup(createSandboxSetupDependencies(root));
     },
     sandbox: async (arguments_: readonly string[]) => {
       await runSandboxManagement(root, withoutOperationalWakeRoot(arguments_));
@@ -1380,7 +1382,8 @@ function resolveRestartDelaySeconds(env: NodeJS.ProcessEnv): number {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_START_RESTART_DELAY_SECONDS;
 }
 
-function createSandboxSetupDependencies(home: string) {
+function createSandboxSetupDependencies(root: CompositionRoot) {
+  const home = root.config.host.sandbox.containerHomeMountPath;
   const codexHome = join(home, '.codex');
   const codexRuntimeHome = join(home, '.codex-runtime');
   return {
@@ -1392,7 +1395,6 @@ function createSandboxSetupDependencies(home: string) {
         readline.close();
       }
     },
-    runInteractive,
     ensureSshKey: async (): Promise<void> => {
       const sshDirectory = join(home, '.ssh');
       const privateKey = join(sshDirectory, 'id_ed25519');
@@ -1409,18 +1411,48 @@ function createSandboxSetupDependencies(home: string) {
       if ((await isReadable(sourceAuth)) && !(await isReadable(targetAuth)))
         await copyFile(sourceAuth, targetAuth);
     },
-    configureGitIdentity: async (): Promise<void> => {
-      const { stdout } = await execFile('gh', ['api', 'user', '--jq', '[.login, .id] | @tsv']);
-      const [login, id] = stdout.trim().split('\t');
-      if (!login || !id || !/^\d+$/.test(id))
-        throw new Error('Could not resolve the GitHub account for the git identity');
-      await execFile('git', ['config', '--global', 'user.name', login]);
-      await execFile('git', [
-        'config',
-        '--global',
-        'user.email',
-        `${id}+${login}@users.noreply.github.com`,
-      ]);
+    configureConnection: async (connectionId: string): Promise<void> => {
+      const service = connectionSetup(root);
+      let session = await service.start(connectionId, randomUUID());
+      let shownUrl: string | undefined;
+      let asking = false;
+      const cancel = () => {
+        void service.cancel(session.id);
+      };
+      process.once('SIGINT', cancel);
+      try {
+        while (isSetupActive(session.phase)) {
+          if (session.challenge && session.challenge.url !== shownUrl) {
+            shownUrl = session.challenge.url;
+            process.stdout.write(
+              `Open ${session.challenge.url}${'code' in session.challenge ? ` and enter ${session.challenge.code}` : ''}\n`,
+            );
+          }
+          if (session.challenge?.kind === SetupInteractionKind.CodeInput && !asking) {
+            asking = true;
+            const { label } = session.challenge;
+            const id = session.id;
+            void (async () => {
+              const readline = createInterface({ input: process.stdin, output: process.stdout });
+              try {
+                const value = await readline.question(`${label}: `);
+                service.submitInput(id, value);
+              } catch {
+                // Cancelled, expired or rejected input is reported by the session outcome.
+              } finally {
+                readline.close();
+                asking = false;
+              }
+            })();
+          }
+          await new Promise<void>((resolve) => setTimeout(resolve, 200));
+          session = service.get(session.id)!;
+        }
+        if (session.phase !== SetupPhase.Succeeded)
+          throw new Error(session.detail ?? 'Connection setup did not complete');
+      } finally {
+        process.off('SIGINT', cancel);
+      }
     },
     log: (message: string) => process.stdout.write(`${message}\n`),
   };

@@ -14,8 +14,14 @@
     "execution",
     "control-plane",
     "integrations",
-    "surfaces"
+    "surfaces",
+    "connections"
   ],
   "publicEntry": "./index.ts",
-  "namespaces": { "events": [], "config": ["bootstrap"], "relations": [], "streams": [] }
+  "namespaces": {
+    "events": [],
+    "config": ["bootstrap"],
+    "relations": [],
+    "streams": []
+  }
 }

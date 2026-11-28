@@ -87,3 +87,13 @@ export * from './contracts/candidate.js';
 export * from './contracts/maintenance.js';
 
 export { createAntigravityRunner } from './infrastructure/runners/antigravity.js';
+
+export { createAntigravityConnectionAdapter } from './infrastructure/connections/antigravity.js';
+
+export { createClaudeConnectionAdapter } from './infrastructure/connections/claude.js';
+
+export { createCodexConnectionAdapter } from './infrastructure/connections/codex.js';
+
+export { createCopilotConnectionAdapter } from './infrastructure/connections/copilot.js';
+
+export { createCursorConnectionAdapter } from './infrastructure/connections/cursor.js';

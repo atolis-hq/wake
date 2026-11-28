@@ -3,6 +3,11 @@ import type {
   RunResolutionStatusValue,
   TriggerCommandNameValue,
 } from '../../../api/contracts/transport-values.js';
+import {
+  decodeConnectionCheck,
+  decodeConnections,
+  decodeSetupSession,
+} from './connection-decoders.js';
 import { object } from './decoder-primitives.js';
 import {
   collectionDecoder,
@@ -324,6 +329,39 @@ export class WakeApiClient {
         `/observability/metrics${query({ days: String(days) })}`,
         resourceDecoder(decodeMetrics),
         signal,
+      ),
+  };
+
+  readonly connections = {
+    list: (signal?: AbortSignal) =>
+      this.get('/connections', resourceDecoder(decodeConnections), signal),
+    check: (id: string, key: string) =>
+      this.command(
+        '/connections/' + encodeURIComponent(id) + '/commands/check',
+        key,
+        decodeConnectionCheck,
+      ),
+    connect: (id: string, key: string) =>
+      this.command(
+        '/connections/' + encodeURIComponent(id) + '/commands/connect',
+        key,
+        decodeSetupSession,
+      ),
+    submitCode: (id: string, key: string, value: string) =>
+      this.request(
+        '/connections/sessions/' + encodeURIComponent(id) + '/commands/input',
+        resourceDecoder(decodeSetupSession),
+        {
+          method: 'POST',
+          body: JSON.stringify({ idempotencyKey: key, value }),
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    cancel: (id: string, key: string) =>
+      this.command(
+        '/connections/sessions/' + encodeURIComponent(id) + '/commands/cancel',
+        key,
+        decodeSetupSession,
       ),
   };
 

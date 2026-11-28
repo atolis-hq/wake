@@ -1,3 +1,4 @@
+import type { ConnectionSetupService } from '../../../connections/index.js';
 import type { RunStatus } from '../../../execution/index.js';
 import type { AnalyticsReport, ReportDescriptor, ReportWindowId } from '../../../kernel/index.js';
 import type {
@@ -67,6 +68,10 @@ export interface ApiSystemApplications {
 }
 
 export interface ApiApplications {
+  readonly connections?: Pick<
+    ConnectionSetupService,
+    'list' | 'check' | 'start' | 'get' | 'cancel' | 'submitInput'
+  >;
   readonly now: () => string;
   readonly board?: {
     list(query: CollectionQuery): Promise<

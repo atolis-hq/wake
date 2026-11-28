@@ -1,6 +1,7 @@
 import type { ApiDispatcher } from '../http-server.js';
 import type { ApiApplications } from './applications.js';
 import { dispatchCommand } from './commands.js';
+import { dispatchConnection } from './connections.js';
 import { dispatchRead } from './read.js';
 import { problem } from './responses.js';
 
@@ -20,6 +21,8 @@ export function createApiDispatcher(applications: ApiApplications): ApiDispatche
     async dispatch(method, target, body, signal) {
       const url = new URL(target, 'http://wake.local');
       if (!url.pathname.startsWith('/api/')) return undefined;
+      const connection = await dispatchConnection(applications, method, url, body);
+      if (connection !== undefined) return connection;
       const response = await dispatchRead(applications, method, url, signal);
       if (response !== undefined) return response;
       if (method === 'POST') return dispatchCommand(applications, url, body);

@@ -1,5 +1,6 @@
 const modules = [
   'kernel',
+  'connections',
   'artifacts',
   'conversations',
   'work',
@@ -14,13 +15,14 @@ const modules = [
 ];
 const dependencyMap = {
   kernel: [],
+  connections: ['kernel'],
   artifacts: ['kernel', 'work'],
   conversations: ['kernel', 'work'],
   work: ['kernel'],
   resources: ['kernel', 'work'],
   activities: ['kernel', 'work', 'resources'],
   orchestration: ['kernel', 'work', 'resources', 'activities', 'execution', 'conversations'],
-  execution: ['kernel', 'work', 'resources', 'activities'],
+  execution: ['kernel', 'work', 'resources', 'activities', 'connections'],
   'control-plane': [
     'artifacts',
     'kernel',
@@ -31,6 +33,7 @@ const dependencyMap = {
     'execution',
   ],
   integrations: [
+    'connections',
     'kernel',
     'work',
     'resources',
@@ -40,6 +43,7 @@ const dependencyMap = {
     'conversations',
   ],
   surfaces: [
+    'connections',
     'kernel',
     'artifacts',
     'work',
@@ -52,6 +56,7 @@ const dependencyMap = {
     'conversations',
   ],
   bootstrap: [
+    'connections',
     'artifacts',
     'kernel',
     'work',

@@ -31,6 +31,7 @@ import {
   type BoardProjectionView,
 } from './board-projection.js';
 import type { CompositionRoot } from './composition-root.js';
+import { connectionSetup } from './connection-setup.js';
 import { primaryExternalRef, primaryRepository } from './external-ref.js';
 import {
   createSelfUpdateFailureLog,
@@ -51,6 +52,7 @@ export function createSurfaceApiApplications(
 ): ApiApplications {
   return {
     now,
+    connections: connectionSetup(root),
     board: createBoardApplications(root, now),
     status: createStatusApplications(root, now),
     controlPlane: createControlPlaneApplications(root, now),

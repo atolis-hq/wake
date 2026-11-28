@@ -118,3 +118,87 @@ maintenance recovery. Use it to investigate provider or runner problems and
 inspect maintenance status. Available recovery actions depend on the condition.
 
 For development preview instructions, see [Developing Wake](development.md#development-preview-with-a-remote-api).
+
+## Connections
+
+Connections is a tab of the Config page (`/configuration?tab=connections`; the old
+`/connections` path redirects there) and has no sidebar link of its own.
+
+Connections are presented as compact settings rows showing the tool, execution
+environment, verified account, connection status, and individual actions. Active
+setup expands beneath its row with the current status, a Cancel action,
+a sign-in link and, for device-code flows, a copyable one-time code. Browser-link
+flows show the sign-in action without a code panel. Long URLs stay behind the
+button rather than filling the configuration screen.
+Clipboard failures give a manual-copy instruction. Operational details and
+troubleshooting guidance stay in expandable sections.
+
+The Connections page supports GitHub CLI on github.com, Claude Code, Codex CLI, Cursor CLI,
+GitHub Copilot CLI and Antigravity CLI. For GitHub,
+check the connection to verify the effective account, or choose Connect/Reconnect to start
+a device login. Open the displayed GitHub approval link in your browser and enter
+the code; approval does not require a terminal or a callback to the Wake server.
+Wake then configures git credentials and the git author and verifies the identity.
+Repository-specific permissions and separately configured integration tokens are
+not established by a successful CLI login. GitHub integrations that loaded a token
+at startup may need a Wake restart to use newly saved credentials.
+
+Codex uses `codex login --device-auth` in the same setup lifecycle. Its connection
+check uses `codex login status`: success establishes saved authentication, not
+online account identity, subscription or model access. No account name is inferred
+from credential files. Codex setup does not alter git configuration. Browser setup
+is disabled when an API key or access token is configured in the environment to
+avoid mixing authentication methods. Device-code login may need to be enabled in
+the account's security settings.
+
+Claude Code (`claude auth login --claudeai`, status via `claude auth status`) and
+Antigravity (`agy`, status via `agy models`) use the **paste-code** interaction: open
+the sign-in page, approve, copy the authorization code the page shows and paste it into
+the masked field. Wake relays it once to the CLI's stdin, removes the prompt and never
+stores or returns it. A wrong or expired code fails the setup; start again. Antigravity
+only waits about a minute for the code and needs a pseudo-terminal, so it runs under
+util-linux `script` with a fixed command; `agy models` verifies the sign-in without a
+model run. Claude and Antigravity report no subscription, quota or model access.
+
+Cursor (`cursor agent login` / `cursor agent status`) uses a browser link only: approve
+on cursor.com and Wake finishes by itself. Status reports the signed-in email.
+Copilot (`copilot login --device-code`) uses a device code at github.com/login/device.
+It has no status command, so Wake reads the user name from its saved login record in
+`COPILOT_HOME` (default `~/.copilot`) and does not verify the subscription. Copilot
+refuses to save a token without a system keychain; in the keychain-less sandbox Connect
+therefore sets `storeTokenPlaintext` in the Copilot `settings.json` first (disclosed in
+the row), so the token is a mode-0600 file like the other CLI credentials. A GitHub
+token in the environment disables Copilot setup.
+
+The shared interaction contract supports a device code plus HTTPS approval URL, an
+HTTPS sign-in URL alone, or an HTTPS URL plus a pasted code (`code-input`, at most 1024
+printable non-space characters, accepted once while the session awaits approval). Each
+adapter validates its own provider destination and parses its CLI output. Only these
+typed interactions reach the browser, which never parses terminal output or exposes a
+terminal.
+
+Setup runs in the UI process's execution environment and credential home. Normal
+sandbox delegation therefore stores credentials in the sandbox's persistent home;
+explicit --no-sandbox uses the current runtime home. An environment token takes
+precedence over saved credentials, so browser login is disabled when one controls
+authentication. Update that token in the execution environment instead.
+
+Refreshing or leaving the page does not cancel setup. Reopening Connections
+reattaches to the current session. Cancel explicitly stops the login process;
+credentials already written by the CLI are not revoked. Sessions time out after
+ten minutes and completed sessions are retained in server memory for up to one
+hour (at most 100 sessions). Approval challenges, including sign-in URLs, are
+removed when setup settles.
+Server restarts lose setup sessions: check the connection before retrying. Runner
+resumption is a separate operator action.
+
+Web and terminal setup serialize mutation using .wake-setup.lock in the effective
+credential directory: GitHub uses GH_CONFIG_DIR, or XDG_CONFIG_HOME/gh, or
+~/.config/gh; Codex uses CODEX_HOME or ~/.codex; Claude uses CLAUDE_CONFIG_DIR or ~/.claude; Cursor
+uses XDG_CONFIG_HOME/cursor or ~/.config/cursor; Copilot uses COPILOT_HOME or ~/.copilot;
+Antigravity uses ~/.gemini/antigravity-cli. Different credential stores can be
+set up independently; sessions sharing a store serialize.
+A lock is never stolen merely because it is old. After an unclean termination,
+stop any surviving login process and confirm no setup is running before removing
+a stale lock. Another live setup must finish or be cancelled before retrying.
+Credentials and raw CLI output are not exposed through the session API.
