@@ -52,7 +52,7 @@ wake sandbox setup
   container itself never exits, so `sandbox setup` and `sandbox exec` can
   always reach it.
 - `sandbox setup` runs first-time auth inside the container: GitHub, SSH
-  keygen, Claude, Codex, Cursor, and GitHub Copilot. Optional best practice:
+  keygen, Claude, Codex, Cursor, GitHub Copilot, and Antigravity (`agy`). Optional best practice:
   use a dedicated GitHub identity for Wake-managed work rather than your main
   account.
 
@@ -132,3 +132,9 @@ the explicit failed-lease recovery command.
   commits are easy to distinguish from human ones.
 - Treat the generated `docker/Dockerfile` as a starting point — add the
   tools your repositories and agents need, then rebuild.
+
+Antigravity users can select the scaffolded `antigravity-flash` runner. Run
+`wake sandbox setup` and choose Antigravity to sign in interactively. The image
+installs the official native CLI into `/usr/local/bin`; the persistent sandbox
+home retains its credentials and conversations. Docker login and full image-size
+impact have not been verified; allow roughly 268 MiB for the binary alone.

@@ -1,0 +1,14 @@
+{
+  "conversation_id": "5766cd02-c9ed-4586-8ec9-6792cdf20e57",
+  "status": "SUCCESS",
+  "response": "OK\n",
+  "duration_seconds": 1.858715557,
+  "num_turns": 1,
+  "usage": {
+    "input_tokens": 10338,
+    "output_tokens": 23,
+    "thinking_tokens": 18,
+    "cache_read_tokens": 0,
+    "total_tokens": 10361
+  }
+}

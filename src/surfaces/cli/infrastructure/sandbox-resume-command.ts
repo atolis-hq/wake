@@ -7,6 +7,7 @@ const resumeCommands: ReadonlyMap<string, (sessionId: string) => readonly string
   ['claude', (sessionId) => ['claude', '--resume', sessionId]],
   ['codex', (sessionId) => ['codex', 'exec', 'resume', sessionId]],
   ['cursor', (sessionId) => ['cursor', cursorCliSubcommand, `--resume=${sessionId}`]],
+  ['agy', (sessionId) => ['agy', `--conversation=${sessionId}`]],
   ['copilot', (sessionId) => ['copilot', `--resume=${sessionId}`]],
 ]);
 

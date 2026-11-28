@@ -25,6 +25,19 @@ describe('sandbox setup', () => {
     expect(configureGitIdentity).toHaveBeenCalledOnce();
   });
 
+  it('starts Antigravity interactively when selected', async () => {
+    const runInteractive = vi.fn(async () => {});
+    await runSandboxSetup({
+      prompt: async (message) => message.includes('Antigravity'),
+      runInteractive,
+      prepareCodexHome: async () => {},
+      ensureSshKey: async () => {},
+      configureGitIdentity: async () => {},
+      log: vi.fn(),
+    });
+    expect(runInteractive).toHaveBeenCalledExactlyOnceWith('agy', []);
+  });
+
   it('does not configure a git identity when GitHub auth is skipped', async () => {
     const configureGitIdentity = vi.fn(async () => {});
 

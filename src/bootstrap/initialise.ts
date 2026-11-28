@@ -31,6 +31,7 @@ execution:
     codex-sol: { kind: codex-cli, command: codex, model: gpt-5.6-sol }
     cursor-composer: { kind: cursor-cli, command: cursor, model: composer-2.5 }
     copilot-auto: { kind: copilot-cli, command: copilot, model: auto }
+    antigravity-flash: { kind: antigravity-cli, command: agy, model: gemini-3.8-flash-low }
   runnerPools:
     light: [fake]
     standard: [fake]
@@ -324,7 +325,7 @@ and either:
 - if the user has a runner not already listed (a different model, a
   different CLI), add a new named entry under \`execution.agentRunners\`
   following the existing pattern (\`kind\`: \`claude-cli\`, \`codex-cli\`,
-  \`cursor-cli\`, \`copilot-cli\`, or \`command\`, plus \`command\` and optionally \`model\`),
+  \`cursor-cli\`, \`copilot-cli\`, \`antigravity-cli\`, or \`command\`, plus \`command\` and optionally \`model\`),
   then reference it from \`runnerPools\`.
 - remove entries which are not needed.
 
@@ -362,6 +363,9 @@ runner(s) were chosen in step 1:
 - Claude: \`~/.claude/.credentials.json\` and \`~/.claude/settings.json\`
 - Codex: \`~/.codex/config.toml\` and \`~/.codex/auth.json\`
 - Cursor: \`~/.config/cursor/auth.json\`
+- Antigravity: run \`wake sandbox setup\` and select Antigravity to start \`agy\`
+  interactively. Login data lives under the persistent sandbox home; Docker OAuth
+  callback/paste-code flow must be verified for your environment.
 - GitHub Copilot: nothing to mount — authenticate inside the sandbox with
   \`wake sandbox setup\`, which runs \`copilot login --device-code\`
 
@@ -438,6 +442,11 @@ RUN useradd --create-home --shell /bin/bash wake \\
   && mkdir -p /home/wake/.cursor \\
   && chown -R wake:wake /home/wake/.codex-runtime \\
   && chown -R wake:wake /home/wake/.cursor
+
+# agy is root-owned so its background updater cannot replace the image binary.
+RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-agy.sh \\
+  && HOME=/home/wake bash /tmp/install-agy.sh --dir /usr/local/bin \\
+  && rm /tmp/install-agy.sh
 
 ENV CODEX_HOME=/home/wake/.codex-runtime
 ENV PATH=/home/wake/.local/bin:$PATH
@@ -548,6 +557,11 @@ RUN useradd --create-home --shell /bin/bash wake \\
   && mkdir -p /home/wake/.cursor \\
   && chown -R wake:wake /home/wake/.codex-runtime \\
   && chown -R wake:wake /home/wake/.cursor
+
+# agy is root-owned so its background updater cannot replace the image binary.
+RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-agy.sh \\
+  && HOME=/home/wake bash /tmp/install-agy.sh --dir /usr/local/bin \\
+  && rm /tmp/install-agy.sh
 
 ENV CODEX_HOME=/home/wake/.codex-runtime
 ENV PATH=/home/wake/.local/bin:$PATH

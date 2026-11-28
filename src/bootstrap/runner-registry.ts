@@ -1,4 +1,5 @@
 import {
+  createAntigravityRunner,
   createClaudeRunner,
   createCodexRunner,
   createCommandRunner,
@@ -69,6 +70,8 @@ function createConfiguredRunner(
       return createCodexRunner(runner);
     case RunnerKind.CursorCli:
       return createCursorRunner(runner);
+    case RunnerKind.AntigravityCli:
+      return createAntigravityRunner(runner);
     case RunnerKind.CopilotCli:
       return createCopilotRunner(runner);
     case RunnerKind.Command: {

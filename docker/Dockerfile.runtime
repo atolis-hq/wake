@@ -32,6 +32,11 @@ RUN useradd --create-home --shell /bin/bash wake \
   && chown -R wake:wake /home/wake/.codex-runtime \
   && chown -R wake:wake /home/wake/.cursor
 
+# agy is root-owned so its background updater cannot replace the image binary.
+RUN curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/install-agy.sh \
+  && HOME=/home/wake bash /tmp/install-agy.sh --dir /usr/local/bin \
+  && rm /tmp/install-agy.sh
+
 ENV CODEX_HOME=/home/wake/.codex-runtime
 ENV PATH=/home/wake/.local/bin:$PATH
 

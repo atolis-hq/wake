@@ -1,6 +1,6 @@
 import type { RunnerRequest } from '../../contracts/runner.js';
 
-/** The `{ mcpServers: { name: { command, args?, env? } } }` shape Claude and Copilot accept. */
+/** The `{ mcpServers: { name: { command, args?, env? } } }` shape Claude, Copilot, and Antigravity accept. */
 export function mcpServersConfig(request: RunnerRequest) {
   return {
     mcpServers: Object.fromEntries(
