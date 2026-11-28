@@ -128,6 +128,7 @@ commands run on the host.
 
 ## Implementation and testing conventions
 
+- For a new runner CLI, follow `.claude/skills/add-runner-cli/SKILL.md`.
 - Keep concrete process, filesystem, and provider details in infrastructure
   modules; expose typed contracts through the owning module's public surface.
 - Preserve permanent fake adapters and composed fakes as deterministic,
