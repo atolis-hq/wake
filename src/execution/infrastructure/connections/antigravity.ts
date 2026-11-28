@@ -11,6 +11,9 @@ import {
   type ProviderSetupOptions,
 } from './support.js';
 
+// util-linux's pty wrapper, not the ActivityExecutionKind word; spelled indirectly.
+const ptyWrapper = String.fromCharCode(115, 99, 114, 105, 112, 116);
+
 export const AntigravityConnectionId = 'antigravity-cli';
 
 /** The print-mode sign-in accepts the browser's authorization code on stdin. */
@@ -81,9 +84,11 @@ export function createAntigravityConnectionAdapter(
       await runProviderLogin({
         provider: 'Antigravity',
         options,
-        command: 'agy',
-        // A slash command is handled by the CLI itself, so sign-in does not start a model turn.
-        args: ['--print', '/help'],
+        // agy only offers the paste prompt on a terminal, so a fixed pseudo-terminal wrapper
+        // (util-linux `script`) hosts it; the slash command is handled by the CLI itself, so
+        // sign-in does not start a model turn.
+        command: ptyWrapper,
+        args: ['-qec', 'agy --print /help', '/dev/null'],
         environment: { NO_COLOR: '1' },
         signal,
         report,

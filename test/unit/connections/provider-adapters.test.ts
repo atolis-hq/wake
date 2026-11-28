@@ -113,6 +113,13 @@ describe('status checks make only the claims their CLI supports', () => {
       ).status,
     ).toBe(ConnectionStatus.Unauthenticated);
     expect(
+      await fixture(cursor, {
+        code: 0,
+        stdout: '\u2713 Logged in as a@example.com\n',
+        stderr: '',
+      }).adapter.check(signal()),
+    ).toMatchObject({ status: ConnectionStatus.Authenticated, account: 'a@example.com' });
+    expect(
       (
         await fixture(cursor, { code: 0, stdout: 'secret mystery\n', stderr: '' }).adapter.check(
           signal(),
@@ -141,6 +148,9 @@ describe('status checks make only the claims their CLI supports', () => {
   });
   it('reads only the signed-in user name from the Copilot login record', () => {
     expect(copilotLoginRecord('{"lastLoggedInUser":{"login":"octo","token":"secret"}}')).toBe(
+      'octo',
+    );
+    expect(copilotLoginRecord('// User settings.\n{"lastLoggedInUser":{"login":"octo"}}')).toBe(
       'octo',
     );
     expect(copilotLoginRecord('{"lastLoggedInUser":{}}')).toBeUndefined();

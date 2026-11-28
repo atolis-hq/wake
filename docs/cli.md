@@ -36,7 +36,7 @@ walkthrough and [Configuration](configuration.md) for Wake-home settings.
 | `wake sandbox up` / `down` / `update` | Starts, stops/removes, or recreates the sandbox container. |
 | `wake sandbox exec [-- <command>]` | Runs a command inside the container; omitting a command opens the configured interactive execution path. |
 | `wake sandbox logs [--tail <positive integer>]` | Reads container logs; the default tail length is 200 lines. |
-| `wake sandbox setup` | Runs interactive sandbox-owned authentication and git setup. GitHub and Codex use the same registered adapters and device-login service as the web Connections page; it prints an approval URL/code and supports Ctrl-C cancellation. After GitHub auth it sets the sandbox's global git author to the authenticated GitHub account (`<id>+<login>@users.noreply.github.com`), so agent commits are attributed consistently. |
+| `wake sandbox setup` | Runs interactive sandbox-owned authentication and git setup. Every CLI (GitHub, Claude, Codex, Cursor, Copilot, Antigravity) uses the same registered adapters and setup service as the web Connections page; it prints an approval URL/code, prompts for a pasted authorization code where the provider needs one, and supports Ctrl-C cancellation. After GitHub auth it sets the sandbox's global git author to the authenticated GitHub account (`<id>+<login>@users.noreply.github.com`), so agent commits are attributed consistently. |
 | `wake sandbox resume <sessionId> --cwd <path> --cli <claude|codex|cursor|copilot|agy>` | Manually resumes a known CLI session for debugging. Normal workflow dispatch handles compatible session resumption itself. |
 
 The Dockerfile template is selected from `host.development.mode`: source mode

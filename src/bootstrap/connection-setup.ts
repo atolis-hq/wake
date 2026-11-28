@@ -57,7 +57,14 @@ export function createConnectionSetup(options: {
     [createClaudeConnectionAdapter(common), claudeHome],
     [createCodexConnectionAdapter(common), codexHome],
     [createCursorConnectionAdapter(common), cursorHome],
-    [createCopilotConnectionAdapter({ ...common, credentialDirectory: copilotHome }), copilotHome],
+    [
+      createCopilotConnectionAdapter({
+        ...common,
+        credentialDirectory: copilotHome,
+        plaintextTokenStorage: environment.HOME === '/home/wake',
+      }),
+      copilotHome,
+    ],
     [createAntigravityConnectionAdapter(common), antigravityHome],
   ] as const;
   const stores = new Map(registered.map(([item, store]) => [item.description.id, store]));

@@ -19,6 +19,8 @@ if (args === 'agent login') {
   }, 20);
 } else if (args === 'agent status') {
   process.stdout.write(
-    existsSync(join(home, 'authenticated')) ? 'Logged in as fixture\n' : 'Not logged in\n',
+    existsSync(join(home, 'authenticated'))
+      ? '\u2713 Logged in as fixture@example.com\n'
+      : 'Not logged in\n',
   );
 } else process.exitCode = 1;

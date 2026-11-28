@@ -63,11 +63,14 @@ export function createCursorConnectionAdapter(
         const output = plain(result.stdout + '\n' + result.stderr).trim();
         if (result.code === 0 && /^Not logged in\b/m.test(output))
           return checked(ConnectionStatus.Unauthenticated, 'Cursor has no saved login here.');
-        if (result.code === 0 && /^Logged in\b/im.test(output))
+        if (result.code === 0 && /^\W*Logged in\b/im.test(output)) {
+          const email = /^\W*Logged in as (\S+@\S+)\s*$/im.exec(output)?.[1];
           return checked(
             ConnectionStatus.Authenticated,
             'Cursor reports a saved login. Subscription limits and model access have not been checked.',
+            email !== undefined && email.length <= 200 ? email : undefined,
           );
+        }
         throw new Error('unexpected status');
       } catch {
         return checked(

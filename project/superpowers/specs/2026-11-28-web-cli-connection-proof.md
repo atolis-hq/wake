@@ -179,3 +179,25 @@ Codex entitlement check was performed.
 The operator requested removing the numbered Sign in / Configure / Verify stepper.
 The setup panel now shows only current status, instructions, sign-in action,
 optional one-time code and cancellation.
+
+## Remaining CLIs (2026-11-28)
+
+Probed in the disposable sandbox, then approved live by the operator (test accounts) and
+re-checked from the real UI after a container restart; all six connections persisted.
+
+| CLI | Flow | Status check | Live outcome |
+| --- | --- | --- | --- |
+| Copilot 1.0.117 | `login --device-code`, 4+4 code at github.com/login/device | no status command: reads `lastLoggedInUser.login` from `config.json` (JSON with a leading `//` comment) | Succeeded after enabling `storeTokenPlaintext`; the first two attempts exposed that the CLI exits 1 with "token was not saved" without a keychain |
+| Cursor 2026.11.22 | `cursor agent login`: browser link `cursor.com/loginDeepControl`, polls | `cursor agent status`: `Not logged in` / `✓ Logged in as <email>` | Succeeded; first check failed because of the `✓` prefix, fixed |
+| Claude 2.1.332 | `auth login --claudeai`: URL then `Paste code here`; reads the code from piped stdin | `auth status --json` `loggedIn` (+ `email`) | Succeeded with a relayed code; a wrong code exits 1 and is reported with a fixed message |
+| Antigravity 1.5.19 | `agy --print /help`: Google OAuth URL then a paste prompt, 60 s timeout | `agy models` (exit 1 + "sign in" when signed out) | Succeeded; with a pipe on stdin agy refuses to prompt, so it runs under `script` (pty); `/help` is handled locally, no model turn |
+
+The typed `code-input` interaction was added for Claude and Antigravity: the operator's value goes
+through an authenticated, origin-checked API command (`sessions/:id/commands/input`), is validated
+(1-1024 printable non-space characters) and delivered once, in memory, to the adapter, which writes
+it to the child's stdin. It is not in session state, errors, logs or the journal; the pending code
+is discarded on settle, cancel or timeout. The terminal command prompts for it with readline.
+
+Not proven: subscription, quota or model access for any CLI. Antigravity's one-minute CLI window
+is tight for a human; a timeout reports a fixed message and can be retried. The Copilot plaintext
+token file is a deliberate sandbox-only trade-off and is disclosed in the Connections row.

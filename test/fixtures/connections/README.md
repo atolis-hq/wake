@@ -43,3 +43,12 @@ Claude's authentication protocol or callbacks.
 The second live web login was approved by the operator. The CLI reported saved
 ChatGPT login and the real UI confirmed it again after sandbox restart. GitHub's
 test identity remained intact. This proves login persistence, not model access.
+
+## Remaining CLIs
+
+`claude.mjs`, `copilot.mjs`, `cursor.mjs` and `agy.mjs` are zero-token process fixtures with isolated
+credential directories, shaped after sandbox captures of claude 2.1.332, copilot 1.0.117, agent
+2026.11.22 and agy 1.5.19 (placeholder codes and URLs). Claude and Antigravity read a pasted code
+from stdin and compare it with an `expected-code` file; Copilot and Cursor approve via an `approve`
+file. The agy fixture runs under the real `script` wrapper. Live approvals for all four were done by
+the operator in the disposable sandbox; these fixtures prove wiring, not provider behaviour.

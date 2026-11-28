@@ -130,7 +130,8 @@ button rather than filling the configuration screen.
 Clipboard failures give a manual-copy instruction. Operational details and
 troubleshooting guidance stay in expandable sections.
 
-The Connections page supports GitHub CLI on github.com and Codex CLI. For GitHub,
+The Connections page supports GitHub CLI on github.com, Claude Code, Codex CLI, Cursor CLI,
+GitHub Copilot CLI and Antigravity CLI. For GitHub,
 check the connection to verify the effective account, or choose Connect/Reconnect to start
 a device login. Open the displayed GitHub approval link in your browser and enter
 the code; approval does not require a terminal or a callback to the Wake server.
@@ -147,12 +148,31 @@ is disabled when an API key or access token is configured in the environment to
 avoid mixing authentication methods. Device-code login may need to be enabled in
 the account's security settings.
 
-The shared interaction contract supports a device code plus HTTPS approval URL,
-or an HTTPS sign-in URL alone. Each adapter validates its own provider destination
-and parses its CLI output. Only these typed interactions reach the browser. The
-browser does not parse terminal output. Browser-link presentation is supported;
-Claude and other providers still need their own adapter and live proof, including
-any callback or pasted-code requirement.
+Claude Code (`claude auth login --claudeai`, status via `claude auth status`) and
+Antigravity (`agy`, status via `agy models`) use the **paste-code** interaction: open
+the sign-in page, approve, copy the authorization code the page shows and paste it into
+the masked field. Wake relays it once to the CLI's stdin, removes the prompt and never
+stores or returns it. A wrong or expired code fails the setup; start again. Antigravity
+only waits about a minute for the code and needs a pseudo-terminal, so it runs under
+util-linux `script` with a fixed command; `agy models` verifies the sign-in without a
+model run. Claude and Antigravity report no subscription, quota or model access.
+
+Cursor (`cursor agent login` / `cursor agent status`) uses a browser link only: approve
+on cursor.com and Wake finishes by itself. Status reports the signed-in email.
+Copilot (`copilot login --device-code`) uses a device code at github.com/login/device.
+It has no status command, so Wake reads the user name from its saved login record in
+`COPILOT_HOME` (default `~/.copilot`) and does not verify the subscription. Copilot
+refuses to save a token without a system keychain; in the keychain-less sandbox Connect
+therefore sets `storeTokenPlaintext` in the Copilot `settings.json` first (disclosed in
+the row), so the token is a mode-0600 file like the other CLI credentials. A GitHub
+token in the environment disables Copilot setup.
+
+The shared interaction contract supports a device code plus HTTPS approval URL, an
+HTTPS sign-in URL alone, or an HTTPS URL plus a pasted code (`code-input`, at most 1024
+printable non-space characters, accepted once while the session awaits approval). Each
+adapter validates its own provider destination and parses its CLI output. Only these
+typed interactions reach the browser, which never parses terminal output or exposes a
+terminal.
 
 Setup runs in the UI process's execution environment and credential home. Normal
 sandbox delegation therefore stores credentials in the sandbox's persistent home;
@@ -171,7 +191,9 @@ resumption is a separate operator action.
 
 Web and terminal setup serialize mutation using .wake-setup.lock in the effective
 credential directory: GitHub uses GH_CONFIG_DIR, or XDG_CONFIG_HOME/gh, or
-~/.config/gh; Codex uses CODEX_HOME or ~/.codex. Different credential stores can be
+~/.config/gh; Codex uses CODEX_HOME or ~/.codex; Claude uses CLAUDE_CONFIG_DIR or ~/.claude; Cursor
+uses XDG_CONFIG_HOME/cursor or ~/.config/cursor; Copilot uses COPILOT_HOME or ~/.copilot;
+Antigravity uses ~/.gemini/antigravity-cli. Different credential stores can be
 set up independently; sessions sharing a store serialize.
 A lock is never stolen merely because it is old. After an unclean termination,
 stop any surviving login process and confirm no setup is running before removing

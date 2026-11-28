@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ConnectionSetupError,
@@ -33,7 +33,8 @@ export function copilotDeviceChallenge(raw: string) {
 /** Copilot has no status command; its non-secret login record names the signed-in user. */
 export function copilotLoginRecord(raw: string) {
   try {
-    const config: unknown = JSON.parse(raw);
+    // Copilot writes a leading comment into this JSON file.
+    const config: unknown = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ''));
     if (typeof config !== 'object' || config === null) return undefined;
     const last = 'lastLoggedInUser' in config ? config.lastLoggedInUser : undefined;
     if (typeof last === 'object' && last !== null && 'login' in last)
@@ -44,8 +45,35 @@ export function copilotLoginRecord(raw: string) {
   }
 }
 
+/** `copilot config` refuses this key, so it is merged into settings.json directly. */
+async function enablePlaintextTokenStorage(home: string) {
+  const path = join(home, 'settings.json');
+  try {
+    let settings: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error();
+      settings = parsed as Record<string, unknown>;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    await mkdir(home, { recursive: true, mode: 0o700 });
+    await writeFile(path, JSON.stringify({ ...settings, storeTokenPlaintext: true }, null, 2), {
+      mode: 0o600,
+    });
+  } catch {
+    throw new ConnectionSetupError(
+      'Could not enable file-based token storage in the Copilot settings. Check the settings file.',
+    );
+  }
+}
+
 export function createCopilotConnectionAdapter(
-  options: ProviderSetupOptions & { readonly credentialDirectory: string },
+  options: ProviderSetupOptions & {
+    readonly credentialDirectory: string;
+    /** For hosts without a system keychain: the operator's Connect action opts in to a file token. */
+    readonly plaintextTokenStorage?: boolean;
+  },
 ): ConnectionSetupAdapter {
   const environmentKey = anySet(options.environmentVariables, environmentKeys);
   const home = options.credentialDirectory;
@@ -62,7 +90,12 @@ export function createCopilotConnectionAdapter(
             setupDetail:
               'A GitHub token is configured in the environment and takes precedence over saved Copilot logins. Device sign-in is disabled to avoid mixing authentication methods.',
           }
-        : {}),
+        : options.plaintextTokenStorage
+          ? {
+              setupDetail:
+                'This environment has no system keychain, so connecting stores the Copilot token as a file in the Copilot home, like the other CLI credentials here.',
+            }
+          : {}),
     },
     async check() {
       if (environmentKey)
@@ -90,6 +123,7 @@ export function createCopilotConnectionAdapter(
         throw new ConnectionSetupError(
           'A GitHub token is configured. Device sign-in is disabled to avoid mixing authentication methods.',
         );
+      if (options.plaintextTokenStorage) await enablePlaintextTokenStorage(home);
       await runProviderLogin({
         provider: 'Copilot',
         options,
@@ -101,7 +135,7 @@ export function createCopilotConnectionAdapter(
         input,
         parse: copilotDeviceChallenge,
         failure:
-          'Copilot sign-in failed or approval expired. Check that the account has Copilot access, then retry.',
+          'Copilot sign-in failed or approval expired. Without a system keychain Copilot cannot save the token; check that the account has Copilot access, then retry.',
       });
     },
   };
