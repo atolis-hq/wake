@@ -98,13 +98,13 @@ component's responsibility.
   baseline-adjusted. Copilot reports usage only through a per-invocation
   `--usage-output-file` report whose `modelMetrics` are a cumulative session
   snapshot summed across models; its adapter reads and removes that file and
-  applies the same baseline rule as Codex. Copilot's reported input count
-  includes cached tokens, so the adapter reports input net of cache reads and
-  writes, and reports no usage if the cached counts exceed the input count. The operational usage total sums every reported counter
-  (`input`, `output`, cache read, and cache write), while retaining the
-  individual counters for a provider-specific breakdown. Adapters record a
-  reported cost only and never
-  estimate one.
+  applies the same baseline rule as Codex. Both report an input count that
+  includes cached tokens (Codex: `cached_input_tokens`,
+  `cache_write_input_tokens`), so each adapter reports input net of cache reads
+  and writes, and no usage if the cached counts exceed it. Codex's
+  `reasoning_output_tokens` is assumed part of `output_tokens`. The usage total
+  sums every reported counter (input, output, cache read and write), keeping
+  each for a breakdown. Adapters record a reported cost only, never estimate.
 - Copilot silently drops MCP servers its account policy does not permit and
   still exits with code zero. When a request carries `mcpServers` and
   Copilot's own loaded-server report shows a requested server absent or not
