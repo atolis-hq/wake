@@ -1,17 +1,29 @@
-import { mkdir, open, rmdir, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, rm, rmdir, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunnerRequest } from '../../contracts/runner.js';
 import { mcpServersConfig } from './mcp-config.js';
 
 interface AntigravityRun {
+  readonly temporaryDirectory?: string;
   readonly lock?: string;
   readonly config?: string;
 }
 
 export async function prepareAntigravity(request: RunnerRequest): Promise<AntigravityRun> {
   const hasMcp = (request.mcpServers?.length ?? 0) > 0;
-  if (hasMcp && request.workspacePath === undefined)
-    throw new Error('Antigravity MCP requires an explicit workspacePath');
+  if (hasMcp && request.workspacePath === undefined) {
+    const temporaryDirectory = await mkdtemp(join(tmpdir(), 'wake-agy-'));
+    try {
+      const directory = join(temporaryDirectory, '.agents');
+      await mkdir(directory);
+      await writeConfig(join(directory, 'mcp_config.json'), request);
+      return { temporaryDirectory };
+    } catch (error) {
+      await cleanupAntigravity({ temporaryDirectory });
+      throw error;
+    }
+  }
   if (request.workspacePath === undefined) return {};
   const directory = join(request.workspacePath, '.agents');
   await mkdir(directory, { recursive: true });
@@ -30,6 +42,10 @@ export async function prepareAntigravity(request: RunnerRequest): Promise<Antigr
 }
 
 export async function cleanupAntigravity(run: AntigravityRun): Promise<void> {
+  if (run.temporaryDirectory !== undefined) {
+    await rm(run.temporaryDirectory, { recursive: true, force: true });
+    return;
+  }
   try {
     if (run.config !== undefined) await unlink(run.config);
   } finally {

@@ -138,12 +138,38 @@ describe('Antigravity fixed-path MCP lifecycle', () => {
     await expectClean(second.root);
   });
 
-  it('requires an explicit workspace for MCP', async () => {
-    await expect(
-      createAntigravityRunner().start(
-        { runId: 'r', prompt: 'OK', allowedTools: [], mcpServers },
-        new AbortController().signal,
-      ),
-    ).rejects.toThrow('workspacePath');
+  it.each([
+    [success, 'succeeded'],
+    ['process.exit(2);', 'failed'],
+    ['console.log("malformed");', 'failed'],
+    [hanging, 'failed'],
+  ])('isolates and removes workspace-less MCP cwd: %s', async (behaviour, transport) => {
+    const { root, command, request } = await setup(success);
+    const observation = join(root, 'observation.json');
+    await writeFile(
+      command,
+      `#!/usr/bin/env node
+const fs = require('node:fs');
+fs.writeFileSync(${JSON.stringify(observation)}, JSON.stringify({
+  cwd: process.cwd(),
+  config: JSON.parse(fs.readFileSync('.agents/mcp_config.json', 'utf8')),
+}));
+${behaviour}
+`,
+      { mode: 0o700 },
+    );
+    const { workspacePath: _workspacePath, ...workspaceLess } = request;
+    const execution = await createAntigravityRunner({ command, runnerTimeouts: timeouts }).start(
+      workspaceLess,
+      new AbortController().signal,
+    );
+    expect((await execution.result).transport).toBe(transport);
+    const observed = JSON.parse(await readFile(observation, 'utf8'));
+    expect(observed.cwd).toMatch(/wake-agy-[^/]+$/);
+    expect(observed.cwd).not.toBe(root);
+    expect(observed.config).toEqual({
+      mcpServers: { wake: { command: 'node', args: ['server.js'], env: { PROBE: 'yes' } } },
+    });
+    await expect(readdir(observed.cwd)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

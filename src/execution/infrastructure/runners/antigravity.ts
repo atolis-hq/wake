@@ -17,6 +17,7 @@ export function createAntigravityRunner(options: CliRunnerOptions = {}): Runner 
       ...(options.runnerTimeouts === undefined ? {} : { runnerTimeouts: options.runnerTimeouts }),
       ...(options.model === undefined ? {} : { defaultModel: options.model }),
       prepare: prepareAntigravity,
+      cwd: (request, context) => context.temporaryDirectory ?? request.workspacePath,
       cleanup: cleanupAntigravity,
       rejectSuccessfulExit: antigravityFailure,
       classifyFailure: ({ stdout }) => antigravityFailure(stdout),
