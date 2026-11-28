@@ -6,6 +6,9 @@
   color: var(--ink-muted);
   margin: -0.5rem 0 2rem;
 }
+.intro[data-embedded='true'] {
+  margin-top: 1.5rem;
+}
 .settings {
   border: 1px solid var(--border);
   border-radius: var(--radius);

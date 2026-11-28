@@ -299,9 +299,6 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
           <NavLink to="/configuration">
             <FontAwesomeIcon icon={faSliders} /> Config
           </NavLink>
-          <NavLink to="/connections">
-            <FontAwesomeIcon icon={faSliders} /> Connections
-          </NavLink>
           <NavLink to="/health">
             <FontAwesomeIcon icon={faHeartPulse} /> Health
           </NavLink>

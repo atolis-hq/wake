@@ -121,6 +121,9 @@ For development preview instructions, see [Developing Wake](development.md#devel
 
 ## Connections
 
+Connections is a tab of the Config page (`/configuration?tab=connections`; the old
+`/connections` path redirects there) and has no sidebar link of its own.
+
 Connections are presented as compact settings rows showing the tool, execution
 environment, verified account, connection status, and individual actions. Active
 setup expands beneath its row with the current status, a Cancel action,

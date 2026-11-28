@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useApiClient } from '../../api/context.js';
 import { queryKeys } from '../../api/query-keys.js';
 import { refreshPolicy } from '../../api/refresh-policy.js';
@@ -12,14 +13,16 @@ import {
   PageHeader,
   Panel,
 } from '../../components/primitives.js';
+import { ConnectionsPage } from '../connections/connections.js';
 import styles from '../features.module.css';
 import { WorkflowDiagramView } from '../workflow-diagram/workflow-diagram.js';
 
 export function ConfigurationPage() {
   const client = useApiClient();
-  const [tab, setTab] = useState<'configuration' | 'commands' | 'webhooks' | 'workflows'>(
-    'configuration',
-  );
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<
+    'configuration' | 'commands' | 'webhooks' | 'workflows' | 'connections'
+  >(params.get('tab') === 'connections' ? 'connections' : 'configuration');
   const configurationQuery = useQuery({
     queryKey: queryKeys.system.configuration,
     queryFn: ({ signal }) => client.system.configuration(signal),
@@ -145,8 +148,26 @@ export function ConfigurationPage() {
         >
           Workflows
         </button>
+        <button
+          type="button"
+          role="tab"
+          data-tab="connections"
+          id="connections-tab"
+          aria-controls="connections-panel"
+          aria-selected={tab === 'connections'}
+          tabIndex={tab === 'connections' ? 0 : -1}
+          onKeyDown={navigateTabs}
+          onClick={() => setTab('connections')}
+        >
+          Connections
+        </button>
       </div>
-      {tab === 'commands' ? (
+      {tab === 'connections' && (
+        <section id="connections-panel" role="tabpanel" aria-labelledby="connections-tab">
+          <ConnectionsPage embedded />
+        </section>
+      )}
+      {tab === 'connections' ? null : tab === 'commands' ? (
         <section
           id="commands-panel"
           role="tabpanel"

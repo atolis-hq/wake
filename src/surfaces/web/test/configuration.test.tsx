@@ -24,6 +24,22 @@ describe('configuration page commands tab', () => {
     ).toBeTruthy();
   });
 
+  it('hosts Connections as a config tab, redirects the old route and has no nav link', async () => {
+    render(
+      <MemoryRouter initialEntries={['/connections']}>
+        <App client={client()} />
+      </MemoryRouter>,
+    );
+    const tab = await screen.findByRole('tab', { name: 'Connections' });
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel', { name: 'Connections' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Utilities' })).queryByRole('link', {
+        name: /Connections/,
+      }),
+    ).toBeNull();
+  });
+
   it('shows configured workflow definitions only on the workflows tab', async () => {
     render(
       <MemoryRouter initialEntries={['/configuration']}>

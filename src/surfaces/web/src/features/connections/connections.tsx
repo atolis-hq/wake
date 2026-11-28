@@ -5,7 +5,7 @@ import { ConnectionRow, type ConnectionAction } from './connection-row.js';
 import styles from './connections.module.css';
 import { isSetupRunning } from './setup-panel.js';
 
-export function ConnectionsPage() {
+export function ConnectionsPage({ embedded = false }: { readonly embedded?: boolean }) {
   const client = useApiClient();
   const cache = useQueryClient();
   const key = ['connections'];
@@ -29,8 +29,10 @@ export function ConnectionsPage() {
   });
   return (
     <div className={styles.page}>
-      <PageHeader title="Connections" />
-      <p className={styles.intro}>Manage the accounts Wake uses to access your tools.</p>
+      {!embedded && <PageHeader title="Connections" />}
+      <p className={styles.intro} data-embedded={embedded}>
+        Manage the accounts Wake uses to access your tools.
+      </p>
       {connections.isPending && <LoadingState label="Loading connections" />}
       {connections.error && (
         <ErrorState error={connections.error} retry={() => void connections.refetch()} />
