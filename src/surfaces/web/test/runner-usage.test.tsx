@@ -85,9 +85,16 @@ describe('Connection usage', () => {
         detail: 'x',
       },
     ]);
-    expect(await screen.findByText(/5-hour session: 13% used/)).toBeTruthy();
+    expect(await screen.findByText('13% used')).toBeTruthy();
+    expect(
+      screen.getByRole('meter', { name: '5-hour session' }).getAttribute('aria-valuenow'),
+    ).toBe('13');
+    expect(screen.getByRole('meter', { name: 'Plan usage' }).getAttribute('aria-valuenow')).toBe(
+      '63',
+    );
     expect(screen.getByText(/\$12\.50 used, \$7\.50 remaining, of \$20\.00/)).toBeTruthy();
-    expect(screen.getByText('Quota resets: 2026-12-01')).toBeTruthy();
+    expect(screen.getByText('Quota resets')).toBeTruthy();
+    expect(screen.getByText('2026-12-01')).toBeTruthy();
     expect(screen.getByText('Usage not available for this tool.')).toBeTruthy();
   });
 
