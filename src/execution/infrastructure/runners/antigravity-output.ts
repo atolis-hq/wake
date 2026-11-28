@@ -1,10 +1,16 @@
 import type { AgentRunnerResult, RunnerRequest } from '../../contracts/runner.js';
+import { ProviderQuotaExceededFailureKind } from '../../contracts/runner.js';
 import { asRecord, numeric, parseJson } from './runner-json.js';
 import { usageSinceBaseline } from './usage-baseline.js';
 
 export const AntigravityResultFailureKind = 'antigravity-result-failure';
 
 export const AntigravityNoFinalResultFailureKind = 'antigravity-no-final-result';
+
+// Matched only against the CLI's own result.error (e.g. "Individual quota
+// reached. ... Resets in 161h49m55s."), never the agent's response text.
+const antigravityQuotaPattern =
+  /quota|usage limit|rate limit|resource.?exhausted|too many requests|credit balance|spend limit|\b429\b/i;
 
 function finalResult(stdout: string): Record<string, unknown> | undefined {
   const single = asRecord(parseJson(stdout));
@@ -26,16 +32,29 @@ export function antigravityFailure(stdout: string, request?: RunnerRequest) {
   const changedSession =
     request?.resumeSessionId !== undefined && result.conversation_id !== request.resumeSessionId;
   if (result.status === 'SUCCESS' && !denied && !changedSession) return undefined;
-  return {
-    kind: AntigravityResultFailureKind,
-    message: changedSession
-      ? 'Antigravity did not resume the requested conversation'
-      : denied
-        ? 'Antigravity denied required tool permissions'
-        : typeof result.error === 'string'
-          ? result.error
-          : 'Antigravity returned an unsuccessful result',
-  };
+  if (changedSession)
+    return failure(
+      AntigravityResultFailureKind,
+      'Antigravity did not resume the requested conversation',
+    );
+  if (denied)
+    return failure(AntigravityResultFailureKind, 'Antigravity denied required tool permissions');
+  return errorFailure(result.error);
+}
+
+function errorFailure(error: unknown) {
+  if (typeof error !== 'string')
+    return failure(AntigravityResultFailureKind, 'Antigravity returned an unsuccessful result');
+  return failure(
+    antigravityQuotaPattern.test(error)
+      ? ProviderQuotaExceededFailureKind
+      : AntigravityResultFailureKind,
+    error,
+  );
+}
+
+function failure(kind: string, message: string) {
+  return { kind, message };
 }
 
 export function parseAntigravityOutput(

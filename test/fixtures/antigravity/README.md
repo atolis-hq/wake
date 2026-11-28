@@ -80,3 +80,4 @@ All exited 0. Fresh usage was 9342 input / 1 output; resumed cumulative usage wa
 MCP returned WAKE_MCP_PROBE_OK, and the read-only shell target contained OK.
 Initial exploratory calls used the installed home and created probe conversations;
 the separate-HOME confirmation did not share settings or conversation state.
+| quota.jsonl | Individual quota reached (observed 2026-11-28, work item run) | 0 exit not asserted; final `ERROR` result with `error: "Individual quota reached ..."`; path anonymised |
