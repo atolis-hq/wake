@@ -91,7 +91,7 @@ async function fixture() {
             activity: 'parent-work',
             with: {},
             on: {
-              done: { then: 'done' },
+              done: { then: 'done', concludesWork: false },
               failed: { retry: { max: 1 }, then: 'await-human' },
               blocked: { then: 'await-human' },
             },
@@ -109,7 +109,7 @@ async function fixture() {
           work: {
             activity: 'child-work',
             with: {},
-            on: { done: { then: 'done' } },
+            on: { done: { then: 'done', concludesWork: false } },
             requiresApproval: false,
           },
         },

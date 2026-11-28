@@ -116,7 +116,7 @@ async function fixture() {
           work: {
             activity: 'child-work',
             with: {},
-            on: { done: { then: 'done' } },
+            on: { done: { then: 'done', concludesWork: false } },
             requiresApproval: false,
           },
         },

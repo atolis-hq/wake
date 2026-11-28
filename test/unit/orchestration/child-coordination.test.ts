@@ -72,7 +72,7 @@ async function fixture(journal: EventJournal = new InMemoryEventJournal(new Fake
             activity: 'parent-work',
             with: {},
             on: {
-              done: { then: 'done', watchGates: ['review'] },
+              done: { then: 'done', concludesWork: false, watchGates: ['review'] },
               blocked: { then: 'await-human' },
             },
           },
@@ -97,7 +97,10 @@ async function fixture(journal: EventJournal = new InMemoryEventJournal(new Fake
           work: {
             activity: 'child-work',
             with: {},
-            on: { done: { then: 'done' }, rejected: { then: 'done' } },
+            on: {
+              done: { then: 'done', concludesWork: false },
+              rejected: { then: 'done', concludesWork: false },
+            },
             requiresApproval: false,
           },
         },
@@ -514,7 +517,15 @@ it('still reconciles a pending child completion when an unrelated instance canno
   });
   const solo = compileWorkflow(
     'solo',
-    { stages: { work: { activity: 'solo-work', with: {}, on: { done: { then: 'done' } } } } },
+    {
+      stages: {
+        work: {
+          activity: 'solo-work',
+          with: {},
+          on: { done: { then: 'done', concludesWork: false } },
+        },
+      },
+    },
     soloActivities,
     ['solo'],
   );

@@ -44,12 +44,12 @@ describe('E2E-OPS-002: doctor diagnostics — prompt templates and provider conn
       with: { template: implement }
       execution: { workspace: none, runnerPool: standard }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
 `,
     );
 
     const report = await runDoctor(world.wakeRoot);
-    expect(report.notices).toEqual(
+    expect(report.failures).toEqual(
       expect.arrayContaining([
         'Workflow "default" stage "implement": declared outcome "blocked" has no route.',
         'Workflow "default" stage "implement": declared outcome "failed" has no route.',
@@ -74,7 +74,7 @@ describe('E2E-OPS-002: doctor diagnostics — prompt templates and provider conn
       with: { template: implement }
       execution: { workspace: none, runnerPool: standard }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
 `,
     );
     await mkdir(join(world.wakeRoot, 'prompts'), { recursive: true });
@@ -273,10 +273,11 @@ surfaces:
   stages:
     inspect:
       activity: agent
+      intentionallyUnroutedOutcomes: [rejected, blocked, failed]
       with: { ${input} }
       execution: { workspace: none }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
 `,
       );
       await mkdir(join(world.wakeRoot, '.wake', 'transcripts'), { recursive: true });

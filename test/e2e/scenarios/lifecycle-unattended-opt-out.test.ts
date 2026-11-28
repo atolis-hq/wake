@@ -34,7 +34,7 @@ defineScenario(
           activity: 'implement',
           with: {},
           execution: { workspace: 'none' },
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },

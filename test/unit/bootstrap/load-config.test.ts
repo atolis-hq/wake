@@ -19,12 +19,12 @@ describe('root configuration', () => {
               implement: {
                 activity: 'implement',
                 with: { prompt: 'implement' },
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
               },
               done: {
                 activity: 'implement',
                 with: { prompt: 'done' },
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
               },
             },
           },
@@ -52,8 +52,16 @@ function orchestration(subtree: Record<string, unknown>) {
     },
     orchestration: {
       workflows: {
-        default: { stages: { done: { activity: 'agent', on: { done: { then: 'done' } } } } },
-        review: { stages: { done: { activity: 'agent', on: { done: { then: 'done' } } } } },
+        default: {
+          stages: {
+            done: { activity: 'agent', on: { done: { then: 'done', concludesWork: false } } },
+          },
+        },
+        review: {
+          stages: {
+            done: { activity: 'agent', on: { done: { then: 'done', concludesWork: false } } },
+          },
+        },
       },
       ...subtree,
     },

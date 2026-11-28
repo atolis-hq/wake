@@ -8,7 +8,11 @@ function parse(trigger: unknown, controlPlane?: unknown) {
     orchestration: {
       default: 'review',
       workflows: {
-        review: { stages: { inspect: { activity: 'agent', on: { done: { then: 'done' } } } } },
+        review: {
+          stages: {
+            inspect: { activity: 'agent', on: { done: { then: 'done', concludesWork: false } } },
+          },
+        },
       },
     },
     controlPlane: controlPlane ?? { triggers: [trigger] },

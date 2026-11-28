@@ -10,4 +10,4 @@ default:
       activity: status.publish
       with: { body: Intake completed }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }

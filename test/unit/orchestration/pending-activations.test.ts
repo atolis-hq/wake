@@ -60,7 +60,7 @@ it('lists healthy work alongside a historical definition containing a removed ac
             activity: name,
             with: {},
             requiresApproval: false,
-            on: { done: { then: 'done' } },
+            on: { done: { then: 'done', concludesWork: false } },
           },
         },
       },

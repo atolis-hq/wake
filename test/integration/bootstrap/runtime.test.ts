@@ -1521,7 +1521,7 @@ function scheduledRootConfig() {
             start: {
               activity: 'agent',
               with: { template: 'scheduled' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },
@@ -1557,7 +1557,7 @@ function subscriberConversationRootConfig() {
             implement: {
               activity: 'agent',
               with: { prompt: '[fake:blocked]' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },
@@ -1587,7 +1587,7 @@ function subscriberCapacityRootConfig() {
             implement: {
               activity: 'agent',
               with: { prompt: 'complete this work' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
               requiresApproval: false,
             },
           },
@@ -1621,7 +1621,7 @@ function subscriberRestartRootConfig() {
             run: {
               activity: 'agent',
               with: { prompt: 'restart from durable checkpoint' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },

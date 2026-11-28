@@ -80,7 +80,7 @@ async function fixture(
     with: { prompt: 'Publish findings' },
     execution: { workspace: 'none' },
     requiresApproval: false,
-    on: { done: { then: 'done' } },
+    on: { done: { then: 'done', concludesWork: false } },
   };
   const config = parseRootConfig({
     execution: {

@@ -33,7 +33,7 @@ workflows:
         execution: { workspace: branch, runnerPool: standard }
         on:
           rejected: { then: await-human }
-          done: { then: done }
+          done: { then: done, concludesWork: false }
           blocked: { then: await-human }
           failed: { then: implement, retry: { max: 2 } }
 ```
@@ -94,7 +94,7 @@ with:
   body: "Approved after deterministic validation."
 on:
   waiting: { then: await-human }
-  done: { then: done }
+  done: { then: done, concludesWork: false }
   blocked: { then: await-human }
   failed: { then: await-human }
 ```
@@ -126,7 +126,7 @@ with:
   blockedPaths: [".github/workflows/release.yml", "infra/production.yml"]
 on:
   waiting: { then: await-human }
-  done: { then: done }
+  done: { then: done, concludesWork: false }
   blocked: { then: await-human }
   failed: { then: await-human }
 ```
@@ -167,9 +167,9 @@ Every `on.<outcome>` route requires `then`: another stage, `done`,
 | `repeat` | `{ max: positive integer }`; bounds traversals of this route when it changes stage. |
 | `retry` | `{ max: positive integer }`; retries the current stage for this outcome. |
 | `await` | `{ signal, from }`; waits for a named signal from declared authorities before `then`. |
-| `watchGates` | One named watch, optionally with `onReject: { then }`; waits for a child-workflow verdict. |
+| `watchGates` | One named watch, optionally with `onReject: { then, concludesWork? }`; waits for a child-workflow verdict. |
 | `resourceTransitions` | On `done` only, primary-PR facts that may advance the route instead of its watch gate. |
-| `concludesWork` | `true`, valid only with `then: done`; when the primary instance completes through this route, Wake also closes the WorkItem. Omitted leaves the WorkItem untouched. |
+| `concludesWork` | Required boolean with `then: done`; when the primary instance completes through this route, Wake also closes the WorkItem. Explicit `false` leaves the WorkItem untouched. |
 
 `concludesWork: true` makes the final `done` conclude the WorkItem. The control
 plane closes it with the standard close policy after the instance is
@@ -182,10 +182,9 @@ compiler rejects `concludesWork` on any route whose `then` is not `done`.
 
 A `resourceTransitions` entry that ends in `done` concludes the work in two
 ways: it inherits the route's `concludesWork` when it omits `then`, or it
-declares `concludesWork: true` itself (valid only with `then: done`). The common
+declares `concludesWork: true` or `false` itself (valid only with `then: done`). The common
 shape is a `then: wait` route whose merged-PR entry declares `then: done` and
-`concludesWork: true`. A `watchGates` `onReject: { then: done }` never concludes
-the work.
+`concludesWork: true`. A watch gate rejection targeting `done` must also declare `concludesWork: true` or `false`.
 Completed and superseded instances are never blocked by a later close. Because
 this is an ordinary work close, it also blocks running instances on delegated
 descendant work items and stops new child or watch instances from starting on
@@ -222,6 +221,7 @@ on:
       - events: [pr.state-changed]
         where: { state: merged }
         then: done
+        concludesWork: false
       - events: [pr.checks-changed]
         where: { checks: failing }
         then: implement
@@ -326,6 +326,7 @@ on:
       - use: pr.merge
         with: { method: squash }
     then: done
+    concludesWork: false
   failed:
     then: implement
     retry: { max: 2 }
@@ -375,18 +376,18 @@ stages:
           from: [human, auto]
 ```
 
-Unrouted declared Activity outcomes produce non-fatal warnings when workflows
-compile during configuration startup, and appear in `wake doctor` notices.
-Each warning names the workflow, stage, and outcome. Routes with retry, await,
+Unrouted declared Activity outcomes are configuration errors in `wake doctor`.
+Each error names the workflow, stage, and outcome. A stage may acknowledge an
+intentional omission with `intentionallyUnroutedOutcomes: [blocked]`. Routes with retry, await,
 or watch gates count as configured. Add an explicit `then: await-human` route
 to acknowledge an outcome that requires human intervention.
 
-An unrouted non-`waiting` outcome is recorded and blocks the instance; warnings
-do not change this fail-closed behavior. Warnings also cover `waiting`, but the
+An unrouted non-`waiting` outcome is recorded and blocks the instance; diagnostics
+and opt-outs do not change this fail-closed behavior. Diagnostics also cover `waiting`, but the
 interpreter handles that outcome before route lookup, so a missing `waiting`
 route does not itself block the instance. An explicit
 `waiting: { then: await-human }` acknowledges that declared outcome and
-silences its warning without changing the durable delivery wait behavior; the
+resolves its diagnostic without changing the durable delivery wait behavior; the
 interpreter still handles `waiting` before following any route.
 
 ## Retry, repeat, and loop safety
@@ -411,7 +412,7 @@ stages:
       rejected:
         then: implement
         repeat: { max: 3 }
-      done: { then: done }
+      done: { then: done, concludesWork: false }
 ```
 
 ## Workflow selection
@@ -486,6 +487,7 @@ workflows:
           blocked: { then: await-human }
           done:
             then: done
+            concludesWork: false
             watchGates:
               - pr-review
     watches:
@@ -526,7 +528,7 @@ workflows:
         on:
           rejected: { then: await-human }
           failed: { then: await-human }
-          done: { then: done }
+          done: { then: done, concludesWork: false }
           blocked: { then: await-human }
     watches:
       - id: repair-failing-ci
@@ -547,7 +549,7 @@ workflows:
         requiresApproval: false
         on:
           rejected: { then: await-human }
-          done: { then: done }
+          done: { then: done, concludesWork: false }
           blocked: { then: await-human }
           failed: { then: await-human }
 ```
@@ -881,19 +883,20 @@ workflows:
           rejected: { then: await-human }
           blocked: { then: await-human }
           failed: { then: await-human }
-          done: { then: done }
+          done: { then: done, concludesWork: false }
   child-impl:
     entry: implement
     stages:
       implement:
         activity: agent
+        intentionallyUnroutedOutcomes: [blocked]
         with: { template: child-implement }
         execution: { workspace: branch, runnerPool: standard }
         requiresApproval: false
         on:
           rejected: { then: await-human }
           failed: { then: await-human }
-          done: { then: done }
+          done: { then: done, concludesWork: false }
 ~~~
 
 Settings that matter:
@@ -902,8 +905,8 @@ Settings that matter:
 - **Leave `blocked` unrouted on the child's agent stage.** A child that ends `NEEDS_CLARIFICATION`
   is only recognised as asking for help while its workflow status is `blocked`. Routing `blocked`
   to a human wait makes it `waiting`: no assessment is requested, nothing is published, and the
-  child stalls silently. Wake's "declared outcome `blocked` has no route" warning is expected here;
-  do not add the route to silence it.
+  child stalls silently. Set `intentionallyUnroutedOutcomes: [blocked]` on that
+  child stage to acknowledge this intentional omission.
 - **Change outputs default to requiring an accepted review and passing checks.** A workflow with
   no review stage must have its assignments set `requireReview: false` and `requireChecks: false`
   on each change output, or its children never qualify. A workflow's own `outputs` map (name,
@@ -1273,3 +1276,19 @@ re-enters the child's branch activity after its Runs end. The receipt clears pri
 prerequisite blockers without changing journal history. Blocked, superseded, or
 unavailable work and missing agent refresh support remain ineligible. `/retry`
 and ordinary watch activation gates retain their existing behavior.
+
+### Migrating existing workflow completion and outcome routing
+
+Every route targeting `done` now requires an explicit `concludesWork: true` or
+`concludesWork: false`, including watch gate `onReject` routes and resource
+transitions with their own `then: done`. Add `false` to preserve the previous
+behavior of an omitted flag: the WorkItem remains open. Choose `true` only when
+completion should close the WorkItem under the existing primary-instance policy.
+Resource transitions omitting `then` inherit the parent completion decision.
+
+`wake doctor` reports each declared Activity outcome without a route as an error.
+Add an explicit route, such as `blocked: { then: await-human }`, or set the
+stage's `intentionallyUnroutedOutcomes: [blocked]` to acknowledge that specific
+omission. Entries must be declared by that stage's Activity and must not already
+have a route. This opt-out only suppresses authoring diagnostics: receiving that
+outcome still blocks the workflow through the existing fail-closed behavior.

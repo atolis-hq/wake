@@ -59,7 +59,10 @@ async function startedWorkflow() {
         implement: {
           activity: 'implement',
           with: {},
-          on: { done: { then: 'done' }, failed: { then: 'done', retry: { max: 1 } } },
+          on: {
+            done: { then: 'done', concludesWork: false },
+            failed: { then: 'done', concludesWork: false, retry: { max: 1 } },
+          },
           requiresApproval: false,
         },
       },

@@ -58,7 +58,7 @@ defineScenario(
         check: {
           activity: 'review',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
         },
       },
     });
@@ -67,7 +67,7 @@ defineScenario(
         work: {
           activity: 'work',
           with: {},
-          on: { done: { then: 'done', watchGates: ['review'] } },
+          on: { done: { then: 'done', concludesWork: false, watchGates: ['review'] } },
         },
       },
       watches: [

@@ -177,7 +177,7 @@ function subscriptionConfig() {
             run: {
               activity: 'agent',
               with: { prompt: 'lifecycle' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },
@@ -207,7 +207,7 @@ function realtimeConfig() {
             implement: {
               activity: 'agent',
               with: { prompt: 'report the artifact' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },

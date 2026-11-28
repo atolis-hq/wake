@@ -55,7 +55,7 @@ it('removes a real structured authentication diagnostic from persistent transcri
                   with: { prompt: 'auth-error-secret' },
                   execution: { workspace: 'none' },
                   requiresApproval: false,
-                  on: { done: { then: 'done' } },
+                  on: { done: { then: 'done', concludesWork: false } },
                 },
               },
             },

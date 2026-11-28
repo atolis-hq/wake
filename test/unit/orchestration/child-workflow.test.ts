@@ -24,7 +24,11 @@ function registry() {
 function config(watch: Record<string, unknown>) {
   return {
     stages: {
-      implement: { activity: 'implement', with: {}, on: { done: { then: 'done' } } },
+      implement: {
+        activity: 'implement',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
     },
     watches: [watch],
   };

@@ -41,9 +41,10 @@ const definition = compileWorkflow(
     stages: {
       implement: {
         activity: 'implement',
+        intentionallyUnroutedOutcomes: ['failed'],
         with: {},
         on: {
-          done: { activities: [{ use: 'review', with: {} }], then: 'done' },
+          done: { activities: [{ use: 'review', with: {} }], then: 'done', concludesWork: false },
           blocked: { then: 'await-human' },
         },
         requiresApproval: false,
@@ -121,6 +122,7 @@ describe('workflow follow-ons', () => {
                   { use: 'implement', with: {} },
                 ],
                 then: 'done',
+                concludesWork: false,
               },
             },
             requiresApproval: false,
@@ -185,7 +187,7 @@ describe('workflow outcome acceptance', () => {
     );
   });
 
-  it('durably blocks — rather than silently dropping — an outcome its stage never routed', () => {
+  it('durably blocks an explicitly opted-out unrouted outcome', () => {
     const started = startInstance(start);
     if (started.kind !== 'append') throw new Error('expected events');
     const state = foldWorkflowInstance(recorded(started.events))!;

@@ -110,6 +110,7 @@ export async function createComposedMergeRoot(
                             events: ['pr.state-changed'],
                             where: { state: 'merged' },
                             then: 'done',
+                            concludesWork: false,
                           },
                         ],
                       },
@@ -500,6 +501,6 @@ function outcomeRoutes() {
     waiting: { then: 'await-human' },
     blocked: { then: 'await-human' },
     failed: { then: 'await-human' },
-    done: { then: 'done' },
+    done: { then: 'done', concludesWork: false },
   };
 }

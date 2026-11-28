@@ -84,7 +84,7 @@ it('binds children to different repositories, rejects a foreign source, and veri
     with: { prompt: 'Do the assignment' },
     execution: { workspace: mode },
     requiresApproval: false,
-    on: { done: { then: next } },
+    on: { done: { then: next, ...(next === 'done' ? { concludesWork: false } : {}) } },
   });
   const runner = new ScriptedDelegationRunner();
   const journal = new InMemoryEventJournal({ now: () => new Date() });

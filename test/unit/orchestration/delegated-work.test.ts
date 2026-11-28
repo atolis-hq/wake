@@ -159,10 +159,10 @@ function build(
             ? { target: 'primary', method: 'squash', requireChecks: true }
             : {},
         on: {
-          done: { then: 'done' },
-          found: { then: 'done' },
-          blocked: { then: 'done' },
-          failed: { then: 'done' },
+          done: { then: 'done', concludesWork: false },
+          found: { then: 'done', concludesWork: false },
+          blocked: { then: 'done', concludesWork: false },
+          failed: { then: 'done', concludesWork: false },
         },
         requiresApproval: false,
       },
@@ -182,8 +182,11 @@ function build(
                 with: {},
                 on:
                   agent?.unroutedFailure === true
-                    ? { done: { then: 'done' } }
-                    : { done: { then: 'done' }, failed: { then: 'done' } },
+                    ? { done: { then: 'done', concludesWork: false } }
+                    : {
+                        done: { then: 'done', concludesWork: false },
+                        failed: { then: 'done', concludesWork: false },
+                      },
                 requiresApproval: false,
               },
             },
@@ -1236,7 +1239,7 @@ it('rejects historical assignment fingerprints while recovering an already commi
         revised: {
           activity: 'child-work',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },

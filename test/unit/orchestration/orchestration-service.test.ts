@@ -65,7 +65,7 @@ it('persists instances and accepts outcomes idempotently', async () => {
         implement: {
           activity: 'implement',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
@@ -103,7 +103,11 @@ it('persists instances and accepts outcomes idempotently', async () => {
       entry: 'first',
       stages: {
         first: { activity: 'implement', with: {}, on: { done: { then: 'second' } } },
-        second: { activity: 'implement', with: {}, on: { done: { then: 'done' } } },
+        second: {
+          activity: 'implement',
+          with: {},
+          on: { done: { then: 'done', concludesWork: false } },
+        },
       },
     },
     registry,
@@ -226,7 +230,7 @@ it('blocks multiple instances with unresolvable definitions in one watch batch w
         implement: {
           activity: 'implement',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
@@ -302,7 +306,7 @@ it('matches a failing-checks watch only for failed check events', async () => {
         implement: {
           activity: 'implement',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },

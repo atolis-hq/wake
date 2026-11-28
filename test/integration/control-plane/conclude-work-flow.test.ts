@@ -77,7 +77,9 @@ async function startChild(world: TestWorld, workItemId: string, parent: string, 
 
 describe('workflow routes that conclude work (real services)', () => {
   it('leaves work open when the route makes no declaration', async () => {
-    const { world, workItemId } = await setup({ only: stage({ done: { then: 'done' } }) });
+    const { world, workItemId } = await setup({
+      only: stage({ done: { then: 'done', concludesWork: false } }),
+    });
     const instance = await world.startWorkflow({ workItemId, workflowName: 'main' });
     await world.advanceUntilSettled(workItemId);
     await world.advance(workItemId);
@@ -126,7 +128,9 @@ describe('workflow routes that conclude work (real services)', () => {
   });
 
   it('keeps a completed instance completed when the work is closed externally', async () => {
-    const { world, workItemId } = await setup({ only: stage({ done: { then: 'done' } }) });
+    const { world, workItemId } = await setup({
+      only: stage({ done: { then: 'done', concludesWork: false } }),
+    });
     const instance = await world.startWorkflow({ workItemId, workflowName: 'main' });
     await world.advanceUntilSettled(workItemId);
     await world.closeWork(workItemId, 'issue closed as completed');
@@ -153,7 +157,9 @@ describe('workflow routes that conclude work (real services)', () => {
   it('blocks a still-waiting sibling when the primary concludes the work', async () => {
     const { world, workItemId } = await setup(
       { only: stage({ done: { then: 'done', concludesWork: true } }) },
-      { gated: stage({ done: { then: 'done' } }, { requiresApproval: true }) },
+      {
+        gated: stage({ done: { then: 'done', concludesWork: false } }, { requiresApproval: true }),
+      },
     );
     const primary = await world.startWorkflow({ workItemId, workflowName: 'main' });
     const sibling = await startChild(world, workItemId, primary.workflowInstanceId, 'sibling');
@@ -170,7 +176,9 @@ describe('workflow routes that conclude work (real services)', () => {
 
   it('does not close the work when only a non-primary instance declares it', async () => {
     const { world, workItemId } = await setup(
-      { gated: stage({ done: { then: 'done' } }, { requiresApproval: true }) },
+      {
+        gated: stage({ done: { then: 'done', concludesWork: false } }, { requiresApproval: true }),
+      },
       { only: stage({ done: { then: 'done', concludesWork: true } }) },
     );
     const primary = await world.startWorkflow({ workItemId, workflowName: 'main' });

@@ -147,8 +147,12 @@ it.each([
         execution: { workspace },
         requiresApproval: false,
         on: {
-          failed: { then: 'done' },
-          done: { then: 'done', watchGates: [{ watch: 'review', onReject: { then: 'revise' } }] },
+          failed: { then: 'done', concludesWork: false },
+          done: {
+            then: 'done',
+            concludesWork: false,
+            watchGates: [{ watch: 'review', onReject: { then: 'revise' } }],
+          },
         },
       });
       const open = () =>
@@ -176,7 +180,7 @@ it.each([
                       activity: 'agent',
                       with: { prompt: 'Delegate' },
                       execution: { workspace: 'none' },
-                      on: { done: { then: 'done' } },
+                      on: { done: { then: 'done', concludesWork: false } },
                     },
                   },
                 },
@@ -198,7 +202,13 @@ it.each([
                       activity: 'agent',
                       with: { prompt: 'Independent sibling' },
                       execution: { workspace: 'none' },
-                      on: { done: { then: 'done', await: { signal: 'release', from: ['human'] } } },
+                      on: {
+                        done: {
+                          then: 'done',
+                          concludesWork: false,
+                          await: { signal: 'release', from: ['human'] },
+                        },
+                      },
                     },
                   },
                 },
@@ -212,9 +222,13 @@ it.each([
                         workspace: completedHead ? 'read-only' : 'none',
                       },
                       on: {
-                        done: { then: 'done' },
-                        rejected: { then: 'done' },
-                        failed: { retry: { max: 1, delaysMs: [1] }, then: 'done' },
+                        done: { then: 'done', concludesWork: false },
+                        rejected: { then: 'done', concludesWork: false },
+                        failed: {
+                          retry: { max: 1, delaysMs: [1] },
+                          then: 'done',
+                          concludesWork: false,
+                        },
                       },
                     },
                   },

@@ -547,7 +547,7 @@ async function createRoot(completionDelayMs?: number, runnerCalls?: { count: num
               slow: {
                 activity: 'slow',
                 with: {},
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
                 requiresApproval: false,
               },
             },

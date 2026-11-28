@@ -58,7 +58,7 @@ async function setup(configured = true) {
           with: { value: 42 },
           requiresApproval: false,
           on: {
-            done: { then: 'done' },
+            done: { then: 'done', concludesWork: false },
             ...(configured ? { blocked: { then: 'await-human' } } : {}),
           },
         },

@@ -32,7 +32,7 @@ defineScenario(
       with: { prompt: 'Complete the assignment' },
       requiresApproval: false,
       execution: { workspace: 'none' },
-      on: { done: { then: 'done' } },
+      on: { done: { then: 'done', concludesWork: false } },
     };
     const config = parseRootConfig({
       execution: {

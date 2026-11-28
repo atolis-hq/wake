@@ -428,7 +428,7 @@ it.each([false, true])(
             requireApproval: false,
             autoMerge: true,
           },
-          on: { blocked: { then: 'await-human' }, done: { then: 'done' } },
+          on: { blocked: { then: 'await-human' }, done: { then: 'done', concludesWork: false } },
         },
       },
     });

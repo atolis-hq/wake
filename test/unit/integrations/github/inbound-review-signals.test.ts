@@ -817,7 +817,11 @@ async function waitingIssueWorkflow(
   });
   world.configureWorkflow('issue-command', {
     stages: {
-      implement: { activity: 'implement', with: {}, on: { done: { then: 'done' } } },
+      implement: {
+        activity: 'implement',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
     },
   });
   const work = await world.createWork({ objective: 'human command signal' });
@@ -877,7 +881,11 @@ async function twoStageIssueWorkflow() {
   world.configureWorkflow('issue-command-two-stage', {
     stages: {
       refine: { activity: 'refine', with: {}, on: { done: { then: 'implement' } } },
-      implement: { activity: 'implement', with: {}, on: { done: { then: 'done' } } },
+      implement: {
+        activity: 'implement',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
     },
   });
   const work = await world.createWork({ objective: 'human command signal' });
@@ -925,7 +933,7 @@ async function blockedIssueWorkflow() {
   });
   world.configureWorkflow('blocked-issue-command', {
     stages: {
-      refine: { activity: 'agent', with: {}, on: { done: { then: 'done' } } },
+      refine: { activity: 'agent', with: {}, on: { done: { then: 'done', concludesWork: false } } },
     },
   });
   const work = await world.createWork({ objective: 'blocked human command' });

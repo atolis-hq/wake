@@ -51,7 +51,7 @@ describe('compileWorkflow', () => {
     const stage = {
       activity: 'waiting-task',
       with: { prompt: 'go' },
-      on: { done: { then: 'done' } },
+      on: { done: { then: 'done', concludesWork: false } },
     };
     compileWorkflow(
       'delivery',
@@ -69,6 +69,20 @@ describe('compileWorkflow', () => {
       })),
     );
     diagnostics.length = 0;
+    const optedOut = compileWorkflow(
+      'delivery',
+      {
+        stages: {
+          implement: { ...stage, intentionallyUnroutedOutcomes: ['waiting', 'blocked', 'failed'] },
+        },
+      },
+      activities,
+      ['delivery'],
+      (diagnostic) => diagnostics.push(diagnostic),
+    );
+    expect(diagnostics).toEqual([]);
+    expect(optedOut.stages[stageName('implement')]?.on.waiting).toBeUndefined();
+
     compileWorkflow(
       'delivery',
       {
@@ -79,7 +93,7 @@ describe('compileWorkflow', () => {
               ...stage.on,
               waiting: { then: 'await-human' },
               blocked: { then: 'await-human', await: { signal: 'approved', from: ['human'] } },
-              failed: { then: 'done', retry: { max: 1 } },
+              failed: { then: 'done', concludesWork: false, retry: { max: 1 } },
             },
           },
         },
@@ -101,7 +115,11 @@ describe('compileWorkflow', () => {
             with: { prompt: 'go' },
             execution: { workspace: 'branch', runnerPool: 'standard' },
             on: {
-              done: { activities: [{ use: 'review', with: { prompt: 'check' } }], then: 'done' },
+              done: {
+                activities: [{ use: 'review', with: { prompt: 'check' } }],
+                then: 'done',
+                concludesWork: false,
+              },
             },
           },
         },
@@ -116,11 +134,27 @@ describe('compileWorkflow', () => {
   it.each([
     [
       'unknown Activity',
-      { stages: { a: { activity: 'missing', with: {}, on: { done: { then: 'done' } } } } },
+      {
+        stages: {
+          a: {
+            activity: 'missing',
+            with: {},
+            on: { done: { then: 'done', concludesWork: false } },
+          },
+        },
+      },
     ],
     [
       'invalid Activity input',
-      { stages: { a: { activity: 'implement', with: {}, on: { done: { then: 'done' } } } } },
+      {
+        stages: {
+          a: {
+            activity: 'implement',
+            with: {},
+            on: { done: { then: 'done', concludesWork: false } },
+          },
+        },
+      },
     ],
     [
       'unknown transition target',
@@ -134,8 +168,16 @@ describe('compileWorkflow', () => {
       'unreachable stage',
       {
         stages: {
-          a: { activity: 'implement', with: { prompt: 'x' }, on: { done: { then: 'done' } } },
-          b: { activity: 'review', with: { prompt: 'x' }, on: { done: { then: 'done' } } },
+          a: {
+            activity: 'implement',
+            with: { prompt: 'x' },
+            on: { done: { then: 'done', concludesWork: false } },
+          },
+          b: {
+            activity: 'review',
+            with: { prompt: 'x' },
+            on: { done: { then: 'done', concludesWork: false } },
+          },
         },
       },
     ],
@@ -164,7 +206,11 @@ describe('compileWorkflow', () => {
         'plain',
         {
           stages: {
-            a: { activity: 'implement', with: { prompt: 'x' }, on: { done: { then: 'done' } } },
+            a: {
+              activity: 'implement',
+              with: { prompt: 'x' },
+              on: { done: { then: 'done', concludesWork: false } },
+            },
           },
         },
         registry(),
@@ -181,7 +227,7 @@ describe('compileWorkflow', () => {
           implement: {
             activity: 'implement',
             with: { prompt: 'x' },
-            on: { done: { then: 'done', watchGates: ['pr-review'] } },
+            on: { done: { then: 'done', concludesWork: false, watchGates: ['pr-review'] } },
           },
         },
         watches: [
@@ -213,7 +259,7 @@ describe('compileWorkflow', () => {
           implement: {
             activity: 'implement',
             with: { prompt: 'x' },
-            on: { done: { then: 'done' } },
+            on: { done: { then: 'done', concludesWork: false } },
           },
         },
         watches: [
@@ -243,7 +289,7 @@ describe('compileWorkflow', () => {
             implement: {
               activity: 'implement',
               with: { prompt: 'x' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
           watches: [
@@ -269,7 +315,7 @@ describe('compileWorkflow', () => {
         implement: {
           activity: 'implement',
           with: { prompt: 'x' },
-          on: { done: { then: 'done', watchGates: ['ghost'] } },
+          on: { done: { then: 'done', concludesWork: false, watchGates: ['ghost'] } },
         },
       },
     };
@@ -282,7 +328,7 @@ describe('compileWorkflow', () => {
           stages: {
             implement: {
               ...base.stages.implement,
-              on: { done: { then: 'done', watchGates: ['a', 'b'] } },
+              on: { done: { then: 'done', concludesWork: false, watchGates: ['a', 'b'] } },
             },
           },
           watches: [
@@ -316,7 +362,7 @@ describe('compileWorkflow', () => {
           implement: {
             activity: 'implement',
             with: { prompt: 'x' },
-            on: { done: { then: 'done' } },
+            on: { done: { then: 'done', concludesWork: false } },
           },
         },
       },
@@ -337,7 +383,7 @@ describe('compileWorkflow', () => {
           implement: {
             activity: 'implement',
             with: { prompt: 'x' },
-            on: { done: { then: 'done' } },
+            on: { done: { then: 'done', concludesWork: false } },
             requiresApproval: false,
           },
         },
@@ -358,6 +404,7 @@ describe('compileWorkflow', () => {
             on: {
               done: {
                 then: 'done',
+                concludesWork: false,
                 await: { signal: 'approved', from: ['human'], timeoutMs: 60_000 },
               },
             },
@@ -378,7 +425,7 @@ describe('compileWorkflow', () => {
             implement: {
               activity: 'implement',
               with: { prompt: 'x' },
-              on: { done: { then: 'done', watchGates: ['pr-review'] } },
+              on: { done: { then: 'done', concludesWork: false, watchGates: ['pr-review'] } },
               ...(requiresApproval === undefined ? {} : { requiresApproval }),
             },
           },
@@ -410,7 +457,7 @@ it('validates agent vars during workflow compilation', () => {
       assess: {
         activity: 'agent',
         with: { template: 'triage-assign', vars },
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
       },
     },
   });
@@ -442,7 +489,7 @@ it('compiles and freezes remaining costs from registry execution kinds', () => {
           activity: 'agent',
           with: { template: 'triage-assign' },
           requiresApproval: false,
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
         },
       },
     },

@@ -116,12 +116,21 @@ defineScenario(
         review: {
           activity: 'pr-review',
           with: {},
-          on: { done: { then: 'done' }, rejected: { then: 'done' } },
+          on: {
+            done: { then: 'done', concludesWork: false },
+            rejected: { then: 'done', concludesWork: false },
+          },
         },
       },
     });
     world.configureWorkflow('plan-review', {
-      stages: { review: { activity: 'refine', with: {}, on: { done: { then: 'done' } } } },
+      stages: {
+        review: {
+          activity: 'refine',
+          with: {},
+          on: { done: { then: 'done', concludesWork: false } },
+        },
+      },
     });
     world.configureWorkflow('dark-factory', {
       stages: {
@@ -133,7 +142,7 @@ defineScenario(
         implement: {
           activity: 'implement',
           with: { template: 'implement' },
-          on: { done: { then: 'done', watchGates: ['pr-review'] } },
+          on: { done: { then: 'done', concludesWork: false, watchGates: ['pr-review'] } },
         },
       },
       watches: [

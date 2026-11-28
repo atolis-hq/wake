@@ -95,7 +95,7 @@ async function waitingService(watchGate = false) {
         'after-merge': {
           activity: 'implement',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
         },
       },
     },

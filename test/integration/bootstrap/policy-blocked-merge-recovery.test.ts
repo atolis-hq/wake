@@ -104,7 +104,7 @@ const workflow = {
       activity: 'issue.complete',
       requiresApproval: false,
       with: { target: 'primary' },
-      on: { done: { then: 'done' } },
+      on: { done: { then: 'done', concludesWork: false } },
     },
   },
 };

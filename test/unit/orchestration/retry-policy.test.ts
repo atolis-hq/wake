@@ -50,7 +50,7 @@ function retryFixture() {
           activity: 'implement',
           with: {},
           on: {
-            done: { then: 'done' },
+            done: { then: 'done', concludesWork: false },
             failed: { retry: { max: 1 }, then: 'await-human' },
           },
         },

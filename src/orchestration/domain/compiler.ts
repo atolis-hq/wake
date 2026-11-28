@@ -12,10 +12,8 @@ import {
   type CompiledAwait,
   type CompiledOutcomeRoute,
   type CompiledStage,
-  type CompiledWatchGate,
   type CompiledWorkflow,
   type StageConfig,
-  type WatchGateConfig,
   type WorkflowDefinitionConfig,
 } from '../contracts/config.js';
 import {
@@ -36,8 +34,8 @@ import {
   assertWaitRoute,
   compileTarget,
   isReservedRouteTarget,
-  isReservedTerminalTarget,
 } from './transition-target.js';
+import { compileWatchGates } from './watch-gate-compiler.js';
 import { assertCyclesBounded, assertReachable, remainingAgentSteps } from './workflow-graph.js';
 
 export function compileWorkflow(
@@ -154,6 +152,12 @@ function compileStage(
 ): CompiledStage {
   const { workflowName: compiledWorkflowName, activities, declaredWatchIds } = context;
   const definition = activities.describe(activityName(stage.activity));
+  for (const outcome of stage.intentionallyUnroutedOutcomes ?? []) {
+    if (!definition.outcomeKinds.includes(outcome) || Object.hasOwn(stage.on, outcome))
+      throw new Error(
+        `Workflow "${compiledWorkflowName}" stage "${rawStageName}": invalid intentionallyUnroutedOutcomes entry "${outcome}"`,
+      );
+  }
   const on = Object.fromEntries(
     Object.entries(stage.on).map(
       // The route schema is deliberately closed and validated in one compiler pass.
@@ -233,41 +237,14 @@ function compileStage(
     ),
   );
   return Object.freeze({
+    ...(stage.intentionallyUnroutedOutcomes === undefined
+      ? {}
+      : { intentionallyUnroutedOutcomes: stage.intentionallyUnroutedOutcomes }),
     activity: definition.name,
     with: activities.validateInput(definition.name, stage.with),
     ...(stage.execution === undefined ? {} : { execution: stage.execution }),
     on: Object.freeze(on),
   });
-}
-
-function compileWatchGates(
-  workflow: ReturnType<typeof workflowName>,
-  rawStageName: string,
-  outcomeKind: string,
-  entries: readonly WatchGateConfig[],
-  declaredWatchIds: ReadonlySet<string>,
-  allStages: WorkflowDefinitionConfig['stages'],
-): readonly CompiledWatchGate[] {
-  if (entries.length !== 1)
-    throw new Error(
-      `Route ${workflow}:${rawStageName}:${outcomeKind} configures ${entries.length} watchGates; exactly 1 is supported`,
-    );
-  return Object.freeze(
-    entries.map((entry) => {
-      const normalized = typeof entry === 'string' ? { watch: entry } : entry;
-      if (!declaredWatchIds.has(normalized.watch))
-        throw new Error(
-          `Unknown watch reference in workflow "${workflow}" stage "${rawStageName}": "${normalized.watch}"`,
-        );
-      const onRejectThen = normalized.onReject?.then ?? rawStageName;
-      if (!isReservedTerminalTarget(onRejectThen) && !(onRejectThen in allStages))
-        throw new Error(`Unknown watchGates onReject target: ${onRejectThen}`);
-      return Object.freeze({
-        watch: watchId(normalized.watch),
-        onRejectTarget: compileTarget(onRejectThen, outcomeKind),
-      });
-    }),
-  );
 }
 
 function compileAwait(

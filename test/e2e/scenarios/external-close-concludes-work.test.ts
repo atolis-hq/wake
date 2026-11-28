@@ -39,7 +39,7 @@ it(`${scenario.id} closes Work without treating the cancelled Run as its lifecyc
         activity: 'long-running',
         with: {},
         execution: { workspace: 'none' },
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
       },
     },
   });

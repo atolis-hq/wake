@@ -60,7 +60,7 @@ it.each([false, true])(
                     with: { prompt: 'complete work' },
                     execution: { workspace: 'none' },
                     requiresApproval: false,
-                    on: { done: { then: 'done' } },
+                    on: { done: { then: 'done', concludesWork: false } },
                   },
                 },
               },

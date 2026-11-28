@@ -37,7 +37,7 @@ orchestration:
           activity: agent
           with: { prompt: generate an artifact }
           execution: { workspace: none }
-          on: { done: { then: done } }
+          on: { done: { then: done, concludesWork: false } }
 `,
     );
     let root = await createCompositionRoot(wakeRoot);

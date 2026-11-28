@@ -30,7 +30,7 @@ export async function createBenchmarkDetailApplication(wakeRoot: string, journal
                 activity: 'agent',
                 requiresApproval: false,
                 with: { prompt: 'Benchmark' },
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
               },
             },
           },

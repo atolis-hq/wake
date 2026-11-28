@@ -108,9 +108,16 @@ async function exerciseDeliveryReadyCohort(includeMerge: boolean) {
       execution: { workspace },
       requiresApproval: false,
       on: {
-        failed: { then: 'done' },
-        blocked: { then: includeMerge ? 'merge' : 'done' },
-        done: { then: 'done', watchGates: [{ watch: 'review', onReject: { then: 'revise' } }] },
+        failed: { then: 'done', concludesWork: false },
+        blocked: {
+          then: includeMerge ? 'merge' : 'done',
+          ...(includeMerge ? {} : { concludesWork: false }),
+        },
+        done: {
+          then: 'done',
+          concludesWork: false,
+          watchGates: [{ watch: 'review', onReject: { then: 'revise' } }],
+        },
       },
     });
     const open = () =>
@@ -137,7 +144,7 @@ async function exerciseDeliveryReadyCohort(includeMerge: boolean) {
                     activity: 'agent',
                     with: { prompt: 'Delegate' },
                     execution: { workspace: 'none' },
-                    on: { done: { then: 'done' } },
+                    on: { done: { then: 'done', concludesWork: false } },
                   },
                 },
               },
@@ -156,7 +163,7 @@ async function exerciseDeliveryReadyCohort(includeMerge: boolean) {
                             requireApproval: false,
                             autoMerge: true,
                           },
-                          on: { done: { then: 'done' } },
+                          on: { done: { then: 'done', concludesWork: false } },
                         },
                       }
                     : {}),
@@ -177,7 +184,13 @@ async function exerciseDeliveryReadyCohort(includeMerge: boolean) {
                     activity: 'agent',
                     with: { prompt: 'Independent sibling' },
                     execution: { workspace: 'none' },
-                    on: { done: { then: 'done', await: { signal: 'release', from: ['human'] } } },
+                    on: {
+                      done: {
+                        then: 'done',
+                        concludesWork: false,
+                        await: { signal: 'release', from: ['human'] },
+                      },
+                    },
                   },
                 },
               },
@@ -188,7 +201,10 @@ async function exerciseDeliveryReadyCohort(includeMerge: boolean) {
                     with: { prompt: 'Review' },
                     requiresApproval: false,
                     execution: { workspace: 'read-only' },
-                    on: { done: { then: 'done' }, rejected: { then: 'done' } },
+                    on: {
+                      done: { then: 'done', concludesWork: false },
+                      rejected: { then: 'done', concludesWork: false },
+                    },
                   },
                 },
               },

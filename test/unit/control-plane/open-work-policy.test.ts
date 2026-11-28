@@ -124,7 +124,7 @@ describe('open work policy', () => {
         review: {
           activity: 'review',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },

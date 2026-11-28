@@ -101,7 +101,10 @@ function build(
       work: {
         activity: 'plan',
         with: {},
-        on: { done: { then: 'done' }, failed: { then: 'done' } },
+        on: {
+          done: { then: 'done', concludesWork: false },
+          failed: { then: 'done', concludesWork: false },
+        },
         requiresApproval: false,
       },
     },
@@ -114,13 +117,16 @@ function build(
         stages: {
           work: {
             ...stage.stages.work,
-            on: { done: { then: 'qa', repeat: { max: 100 } }, failed: { then: 'done' } },
+            on: {
+              done: { then: 'qa', repeat: { max: 100 } },
+              failed: { then: 'done', concludesWork: false },
+            },
           },
           qa: {
             ...stage.stages.work,
             execution: { workspace: 'read-only' },
             on: {
-              done: { then: 'done' },
+              done: { then: 'done', concludesWork: false },
               failed: { then: 'work', repeat: { max: options.repeats ?? 100 } },
             },
           },

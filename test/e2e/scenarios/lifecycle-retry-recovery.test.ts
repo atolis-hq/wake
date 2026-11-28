@@ -62,7 +62,10 @@ defineScenario(
           activity: 'implement',
           with: {},
           execution: { workspace: 'none' },
-          on: { done: { then: 'done' }, failed: { retry: { max: 2 }, then: 'await-human' } },
+          on: {
+            done: { then: 'done', concludesWork: false },
+            failed: { retry: { max: 2 }, then: 'await-human' },
+          },
           requiresApproval: false,
         },
       },

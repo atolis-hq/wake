@@ -72,7 +72,7 @@ defineScenario(
         run: {
           activity: 'fails-once',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
@@ -82,7 +82,7 @@ defineScenario(
         run: {
           activity: 'succeeds',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
@@ -136,7 +136,7 @@ it('E2E-CONTROL-005: a held delivery cannot delay one-shot subscriber scheduling
               run: {
                 activity: 'agent',
                 with: { prompt: 'ready work' },
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
               },
             },
           },

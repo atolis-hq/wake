@@ -90,7 +90,7 @@ it('runs six upfront tasks in two unmerged Git stacks with exact cross-repo cont
       with: { prompt: 'Deliver the assignment' },
       execution: { workspace },
       requiresApproval: false,
-      on: { done: { then: next } },
+      on: { done: { then: next, ...(next === 'done' ? { concludesWork: false } : {}) } },
     });
     const open = () =>
       createCompositionRoot(home, {

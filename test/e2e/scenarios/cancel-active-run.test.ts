@@ -39,7 +39,7 @@ it(`${scenario.id} cancels Work with a live fake Run across Execution restart`, 
         activity: 'long-running',
         with: {},
         execution: { workspace: 'none' },
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
       },
     },
   });

@@ -115,7 +115,7 @@ it.each([
       with: { prompt: 'Do the assignment' },
       execution: { workspace: mode },
       requiresApproval: false,
-      on: { done: { then: next } },
+      on: { done: { then: next, ...(next === 'done' ? { concludesWork: false } : {}) } },
     });
     const runner = new ScriptedDelegationRunner();
     const journal = new InMemoryEventJournal({ now: () => new Date() });
@@ -190,7 +190,7 @@ it.each([
                           requiresApproval: false,
                           on: {
                             done: { then: 'integrate', repeat: { max: 5 } },
-                            integrated: { then: 'done' },
+                            integrated: { then: 'done', concludesWork: false },
                           },
                         },
                       }
@@ -199,7 +199,10 @@ it.each([
                     ...stage('read-only', 'done'),
                     with: { prompt: 'QA-STAGE' },
                     on: {
-                      done: { then: mode === 'repair' ? 'integrate' : 'done' },
+                      done: {
+                        then: mode === 'repair' ? 'integrate' : 'done',
+                        ...(mode === 'repair' ? {} : { concludesWork: false }),
+                      },
                       failed: { then: 'delegate', repeat: { max: 1 } },
                     },
                   },

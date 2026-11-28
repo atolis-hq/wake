@@ -25,7 +25,13 @@ export function configureIntakeRouting(world: TestWorld): WorkflowRouter {
   };
   world.registerActivity(noop);
   world.configureWorkflow(INTAKE_WORKFLOW, {
-    stages: { start: { activity: 'intake.noop', with: {}, on: { done: { then: 'done' } } } },
+    stages: {
+      start: {
+        activity: 'intake.noop',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
+    },
   });
   return { select: () => workflowName(INTAKE_WORKFLOW) };
 }

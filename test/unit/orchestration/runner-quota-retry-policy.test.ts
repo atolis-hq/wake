@@ -47,7 +47,7 @@ function fixture() {
           activity: 'implement',
           with: { attempt: 'quota' },
           execution: { runnerPool: 'standard' },
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
         },
       },
     },
