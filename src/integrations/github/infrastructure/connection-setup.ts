@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ConnectionSetupError,
   ConnectionStatus,
+  SetupInteractionKind,
   SetupPhase,
   type CliSetupProcess,
   type ConnectionCheck,
@@ -27,7 +28,7 @@ const statusSchema = z.object({
 export function githubDeviceChallenge(output: string) {
   const code = /one-time code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})\b/.exec(output)?.[1];
   return code !== undefined && output.includes('https://github.com/login/device')
-    ? { url: 'https://github.com/login/device', code }
+    ? { kind: SetupInteractionKind.DeviceCode, url: 'https://github.com/login/device', code }
     : undefined;
 }
 
@@ -58,6 +59,8 @@ class GitHubConnectionAdapter implements ConnectionSetupAdapter {
       label: 'GitHub CLI',
       environment: this.options.environment,
       canConnect: !this.environmentToken,
+      recoveryDetail:
+        'GitHub integrations that loaded credentials at startup may need a Wake restart after reconnecting. Resuming a paused runner is a separate action.',
       ...(this.environmentToken
         ? {
             setupDetail:

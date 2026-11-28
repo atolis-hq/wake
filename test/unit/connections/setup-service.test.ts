@@ -35,7 +35,11 @@ describe('connection setup sessions', () => {
     const { service, acquire, release } = fixture(async (_signal, report) => {
       report({
         phase: SetupPhase.AwaitingApproval,
-        challenge: { url: 'https://github.com/login/device', code: 'ABCD-1234' },
+        challenge: {
+          kind: 'device-code',
+          url: 'https://github.com/login/device',
+          code: 'ABCD-1234',
+        },
       });
       await new Promise<void>((resolve) => {
         finish = resolve;
@@ -47,7 +51,10 @@ describe('connection setup sessions', () => {
     ]);
     expect(first.id).toBe(second.id);
     expect(acquire).toHaveBeenCalledOnce();
-    expect(service.list()[0]?.session?.challenge?.code).toBe('ABCD-1234');
+    expect(service.list()[0]?.session?.challenge).toMatchObject({
+      kind: 'device-code',
+      code: 'ABCD-1234',
+    });
     expect(release).not.toHaveBeenCalled();
     finish();
     await vi.waitFor(() => expect(service.get(first.id)?.phase).toBe(SetupPhase.Succeeded));

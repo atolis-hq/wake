@@ -44,7 +44,9 @@ Leases and result envelopes make recovery explicit. Transcript capture is
 filesystem-only; post-close marker/sweep maintenance pauses with dispatch and
 retries operational filesystem failures on later ticks.
 ## Extension rules
-Concrete adapters stay in infrastructure and Bootstrap wires them.
+Concrete adapters stay in infrastructure and Bootstrap wires them. CLI authentication
+adapters implement the separate connections port; runner execution contracts do not
+carry operator setup sessions.
 ## Scenarios
 E2E-RUN-001, E2E-RECOVERY-001, E2E-OPS-TRANSCRIPT-001.
 

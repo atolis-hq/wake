@@ -48,7 +48,9 @@ export function ConnectionRow({
             {connection.check.account ? (
               <strong>{connection.check.account}</strong>
             ) : (
-              <span className={styles.muted}>Not verified yet</span>
+              <span className={styles.muted}>
+                {connected ? 'Not reported by tool' : 'Not verified yet'}
+              </span>
             )}
           </dd>
         </dl>
@@ -104,10 +106,7 @@ export function ConnectionRow({
             </time>
           </p>
         )}
-        <p>
-          GitHub integrations that loaded credentials at startup may need a Wake restart after
-          reconnecting. Resuming a paused runner is a separate action.
-        </p>
+        {connection.recoveryDetail && <p>{connection.recoveryDetail}</p>}
       </details>
     </li>
   );

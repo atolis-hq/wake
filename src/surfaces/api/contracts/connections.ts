@@ -1,4 +1,8 @@
-import type { ConnectionStatus, SetupPhase } from '../../../connections/index.js';
+import type {
+  ConnectionStatus,
+  SetupInteractionKind,
+  SetupPhase,
+} from '../../../connections/index.js';
 import { defineClosedVocabulary } from '../../../kernel/index.js';
 
 export type { ConnectionCheck, ConnectionView, SetupSession } from '../../../connections/index.js';
@@ -9,6 +13,11 @@ export const ConnectionStatusValue: typeof ConnectionStatus = defineClosedVocabu
   Missing: 'not-installed',
   Unauthenticated: 'unauthenticated',
   Authenticated: 'authenticated',
+} as const);
+
+export const SetupInteractionKindValue: typeof SetupInteractionKind = defineClosedVocabulary({
+  DeviceCode: 'device-code',
+  BrowserLink: 'browser-link',
 } as const);
 
 export const SetupPhaseValue: typeof SetupPhase = defineClosedVocabulary({

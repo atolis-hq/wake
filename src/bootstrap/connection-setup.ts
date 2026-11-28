@@ -7,6 +7,7 @@ import {
   createSetupProcess,
   type CliSetupProcess,
 } from '../connections/index.js';
+import { createCodexConnectionAdapter } from '../execution/index.js';
 import { createConnectionAdapter } from '../integrations/index.js';
 import type { CompositionRoot } from './composition-root.js';
 
@@ -31,17 +32,30 @@ export function createConnectionSetup(options: {
   const config = resolve(
     environment.GH_CONFIG_DIR || join(environment.XDG_CONFIG_HOME || join(home, '.config'), 'gh'),
   );
+  const setupProcess = options.process ?? createSetupProcess(environment);
+  const runtime = `${environment.HOME === '/home/wake' ? 'Sandbox' : 'Current runtime'} (${home})`;
   const adapter = createConnectionAdapter({
-    process: options.process ?? createSetupProcess(environment),
-    environment: `${environment.HOME === '/home/wake' ? 'Sandbox' : 'Current runtime'} (${home})`,
+    process: setupProcess,
+    environment: runtime,
     environmentVariables: environment,
   });
+  const runnerAdapter = createCodexConnectionAdapter({
+    process: setupProcess,
+    environment: runtime,
+    environmentVariables: environment,
+  });
+  const stores = new Map([
+    [adapter.description.id, config],
+    [runnerAdapter.description.id, resolve(environment.CODEX_HOME || join(home, '.codex'))],
+  ]);
   return new ConnectionSetupService(
-    [adapter],
+    [adapter, runnerAdapter],
     {
-      async acquire() {
+      async acquire(connectionId) {
         // No age-based stealing: a crashed parent can leave a still-running auth child.
-        const lease = await acquireFileLock(join(config, '.wake-setup.lock'));
+        const store = stores.get(connectionId);
+        if (!store) throw new Error('Unregistered credential store.');
+        const lease = await acquireFileLock(join(store, '.wake-setup.lock'));
         return lease.acquired ? lease : undefined;
       },
     },

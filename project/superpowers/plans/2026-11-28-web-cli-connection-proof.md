@@ -1,6 +1,7 @@
 # Web CLI connection proof implementation plan
 
-Status: steps 1-7 complete locally; ready for operator UX/pattern review.
+Status: GitHub and Codex proofs complete locally, including restart persistence.
+The approved generic interaction and simplified presentation are implemented.
 
 1. Agree the design and first CLI (recommended: gh).
    The isolated host device-challenge probe is complete. Successful login remains
@@ -74,3 +75,27 @@ example code through browser request interception; they do not start another
 login or change the saved account. Browser clipboard copying was verified, with
 no page errors or horizontal overflow. The earlier real login/restart proof
 remains the evidence for authentication and persistence.
+
+
+## Approved extension: generic interactions and second provider
+
+- Added typed device-code and browser-link interactions, generic safe URL
+  decoding, and provider-owned recovery guidance.
+- Added Codex authentication adapter under execution infrastructure, registered
+  with its own effective credential-store lease. Both terminal and web setup
+  use it. Its check deliberately reports only saved login state.
+- Captured an isolated Codex 0.172.0 device challenge and cancelled that probe.
+- Focused checks: 31 process/service/adapter/API tests and 23 focused web tests
+  passed. Web tests include a second provider's longer code and a synthetic long
+  browser-only URL with no code panel. This does not claim a live Claude proof.
+- Finishing checks passed: verify:agent (138 + 170 package tests, 1,880 unit,
+  200 architecture, 997 integration), knip, format:check, workspace package check,
+  web build and 23 focused web tests. Spec reporting retains the existing ten
+  unavailable checkpoints. Full E2E and remaining browser suites are left to CI.
+- Live Codex login completed through the real Connections page. Sandbox restart
+  retained saved ChatGPT login, GitHub's test identity and git configuration; setup
+  sessions were absent after restart as designed. No model run was performed.
+- Synthetic long browser-link preview was inspected at desktop and 390px mobile:
+  URL preserved behind the button, no code panel, no page errors or overflow.
+- Removed the numbered stepper at the operator's request; current status and the
+  actual approval task remain. Focused web checks and preview repeated afterward.

@@ -1,13 +1,15 @@
 # Web CLI connection proof
 
-Status: implemented and live-verified locally; operator UX/pattern approval pending. First provider: GitHub CLI (gh).
+Status: implemented and live-verified locally for GitHub CLI and Codex CLI.
+Device-code and browser-link interactions share the setup UI.
 
 ## Outcome and scope
 
 Connect and verify GitHub from Wake's authenticated web UI without a terminal.
 Prove the full path from browser to real CLI and persistent sandbox credentials.
 Keep the existing terminal setup command using the same GitHub setup capability.
-Other runners remain on their existing setup path until this proof is accepted.
+Codex was added as an approved second-provider proof. Other runners remain on
+their existing setup path.
 
 GitHub is deliberately the first CLI: it is not an activity runner and therefore
 tests whether the abstraction can serve both integrations and agent CLIs.
@@ -145,3 +147,35 @@ CLI process, and verify credentials after sandbox restart.
 Do not call the feature proved based only on fake tests or host challenge output.
 No PR, deployment, additional provider rollout or issue dispatch is part of this
 local proof unless requested.
+
+
+## Generalisation and second provider
+
+The shared setup session now carries a discriminated approval interaction:
+`device-code` contains an HTTPS URL and code; `browser-link` contains only the
+HTTPS URL. Adapters own trusted destinations and provider-specific parsing. The
+web decoder checks transport safety and the declared interaction, without naming
+providers or assuming a particular code length. A browser-link is not a pasted
+callback: providers needing operator input require a separate explicit contract.
+
+Provider-specific recovery instructions are adapter metadata. Codex's adapter
+lives with execution infrastructure and implements the connections port; GitHub's
+adapter remains in integration infrastructure. Both web and terminal use the
+same adapters, process supervisor and per-credential-store lease. Codex does not
+configure git. Its status check only proves saved authentication, explicitly not
+online identity, entitlements or model access.
+
+A sandbox Codex 0.172.0 probe confirmed stderr/ANSI output, the fixed
+https://auth.openai.com/codex/device destination, and a 4+5 character code.
+The probe's code was cancelled. Permanent process fixtures and API tests cover
+independent GitHub/Codex setup, contention, verification and restart persistence.
+Real approval through the web UI completed successfully. The sandbox reported
+saved ChatGPT authentication, the lock was released and approval data was removed.
+After restarting the sandbox, the real UI checked both providers: Codex still
+reported saved ChatGPT login and GitHub still verified the test identity
+jmenziessmith. No volatile setup session survived restart. No model run or online
+Codex entitlement check was performed.
+
+The operator requested removing the numbered Sign in / Configure / Verify stepper.
+The setup panel now shows only current status, instructions, sign-in action,
+optional one-time code and cancellation.

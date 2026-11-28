@@ -123,19 +123,36 @@ For development preview instructions, see [Developing Wake](development.md#devel
 
 Connections are presented as compact settings rows showing the tool, execution
 environment, verified account, connection status, and individual actions. Active
-setup expands beneath its row with Sign in, Configure, and Verify progress,
-a copyable one-time code, and a button opening the provider's approval page.
+setup expands beneath its row with the current status, a Cancel action,
+a sign-in link and, for device-code flows, a copyable one-time code. Browser-link
+flows show the sign-in action without a code panel. Long URLs stay behind the
+button rather than filling the configuration screen.
 Clipboard failures give a manual-copy instruction. Operational details and
 troubleshooting guidance stay in expandable sections.
 
-The Connections page currently supports GitHub CLI on github.com. Check the
-connection to verify the effective account, or choose Connect/Reconnect to start
+The Connections page supports GitHub CLI on github.com and Codex CLI. For GitHub,
+check the connection to verify the effective account, or choose Connect/Reconnect to start
 a device login. Open the displayed GitHub approval link in your browser and enter
 the code; approval does not require a terminal or a callback to the Wake server.
 Wake then configures git credentials and the git author and verifies the identity.
 Repository-specific permissions and separately configured integration tokens are
 not established by a successful CLI login. GitHub integrations that loaded a token
 at startup may need a Wake restart to use newly saved credentials.
+
+Codex uses `codex login --device-auth` in the same setup lifecycle. Its connection
+check uses `codex login status`: success establishes saved authentication, not
+online account identity, subscription or model access. No account name is inferred
+from credential files. Codex setup does not alter git configuration. Browser setup
+is disabled when an API key or access token is configured in the environment to
+avoid mixing authentication methods. Device-code login may need to be enabled in
+the account's security settings.
+
+The shared interaction contract supports a device code plus HTTPS approval URL,
+or an HTTPS sign-in URL alone. Each adapter validates its own provider destination
+and parses its CLI output. Only these typed interactions reach the browser. The
+browser does not parse terminal output. Browser-link presentation is supported;
+Claude and other providers still need their own adapter and live proof, including
+any callback or pasted-code requirement.
 
 Setup runs in the UI process's execution environment and credential home. Normal
 sandbox delegation therefore stores credentials in the sandbox's persistent home;
@@ -147,12 +164,15 @@ Refreshing or leaving the page does not cancel setup. Reopening Connections
 reattaches to the current session. Cancel explicitly stops the login process;
 credentials already written by the CLI are not revoked. Sessions time out after
 ten minutes and completed sessions are retained in server memory for up to one
-hour (at most 100 sessions). Approval codes are removed when setup settles.
+hour (at most 100 sessions). Approval challenges, including sign-in URLs, are
+removed when setup settles.
 Server restarts lose setup sessions: check the connection before retrying. Runner
 resumption is a separate operator action.
 
 Web and terminal setup serialize mutation using .wake-setup.lock in the effective
-GitHub CLI config directory (GH_CONFIG_DIR, or XDG_CONFIG_HOME/gh, or ~/.config/gh).
+credential directory: GitHub uses GH_CONFIG_DIR, or XDG_CONFIG_HOME/gh, or
+~/.config/gh; Codex uses CODEX_HOME or ~/.codex. Different credential stores can be
+set up independently; sessions sharing a store serialize.
 A lock is never stolen merely because it is old. After an unclean termination,
 stop any surviving login process and confirm no setup is running before removing
 a stale lock. Another live setup must finish or be cancelled before retrying.

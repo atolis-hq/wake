@@ -40,7 +40,7 @@ describe('GitHub connection adapter', () => {
     expect(githubDeviceChallenge('code: ABCD-1234 https://evil.example')).toBeUndefined();
     expect(
       githubDeviceChallenge('one-time code: ABCD-1234 https://github.com/login/device'),
-    ).toEqual({ url: 'https://github.com/login/device', code: 'ABCD-1234' });
+    ).toEqual({ kind: 'device-code', url: 'https://github.com/login/device', code: 'ABCD-1234' });
   });
 
   it('reports chunked approval, preserves git transport, configures git and verifies identity', async () => {
@@ -49,7 +49,7 @@ describe('GitHub connection adapter', () => {
     await adapter.setup(signal(), report);
     expect(report).toHaveBeenCalledWith({
       phase: SetupPhase.AwaitingApproval,
-      challenge: { code: 'ABCD-1234', url: 'https://github.com/login/device' },
+      challenge: { kind: 'device-code', code: 'ABCD-1234', url: 'https://github.com/login/device' },
     });
     expect(commands).toContainEqual({
       command: 'gh',

@@ -64,13 +64,13 @@ export function ConnectionsPage() {
       <details className={styles.help}>
         <summary>How connection setup works</summary>
         <p>
-          Wake starts the tool’s login process and presents its approval link and one-time code
-          here. Finish signing in on the provider’s website; Wake then configures and verifies the
-          connection.
+          Wake starts the tool’s login process and presents its sign-in link and, when needed, a
+          one-time code here. Finish signing in on the provider’s website; Wake then configures and
+          verifies the connection.
         </p>
         <p>
           Refreshing this page keeps setup running. If Wake restarts during setup, check the
-          connection before trying again. GitHub CLI is the first supported connection.
+          connection before trying again. Resuming a paused runner is a separate action.
         </p>
       </details>
     </div>

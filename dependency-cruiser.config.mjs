@@ -22,7 +22,7 @@ const dependencyMap = {
   resources: ['kernel', 'work'],
   activities: ['kernel', 'work', 'resources'],
   orchestration: ['kernel', 'work', 'resources', 'activities', 'execution', 'conversations'],
-  execution: ['kernel', 'work', 'resources', 'activities'],
+  execution: ['kernel', 'work', 'resources', 'activities', 'connections'],
   'control-plane': [
     'artifacts',
     'kernel',

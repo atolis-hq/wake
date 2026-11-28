@@ -25,15 +25,20 @@ async function fixture() {
   const bin = join(root, 'bin');
   await mkdir(bin);
   await symlink(resolve('test/fixtures/connections/gh.mjs'), join(bin, 'gh'));
+  await symlink(resolve('test/fixtures/connections/codex.mjs'), join(bin, 'codex'));
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: root,
+    CODEX_HOME: join(root, 'codex'),
     GH_CONFIG_DIR: join(root, 'gh'),
     GIT_CONFIG_GLOBAL: join(root, '.gitconfig'),
     PATH: `${bin}:${process.env.PATH}`,
   };
   delete environment.GH_TOKEN;
   delete environment.GITHUB_TOKEN;
+  delete environment.OPENAI_API_KEY;
+  delete environment.CODEX_API_KEY;
+  delete environment.CODEX_ACCESS_TOKEN;
   const service = createConnectionSetup({ environment });
   const peer = createConnectionSetup({ environment });
   cleanups.push(
@@ -82,6 +87,29 @@ async function fixture() {
 }
 
 describe('composed connection API with real fake CLI processes', () => {
+  it('runs a second CLI through the same API with independent credential leases and restart persistence', async () => {
+    const { service, peer, command, environment } = await fixture();
+    const runnerId = service.list().find((item) => item.label === 'Codex CLI')!.id;
+    expect((await command('check', runnerId)).json().data.status).toBe('unauthenticated');
+    const runner = (await command('connect', runnerId)).json().data;
+    const repository = (await command('connect')).json().data;
+    await vi.waitFor(() =>
+      expect(service.get(runner.id)?.challenge).toMatchObject({
+        kind: 'device-code',
+        code: 'ABCD-12345',
+        url: 'https://auth.openai.com/codex/device',
+      }),
+    );
+    await vi.waitFor(() => expect(service.get(repository.id)?.challenge).toBeDefined());
+    await expect(peer.start(runnerId, 'peer-runner')).rejects.toThrow('credential store');
+    await service.cancel(repository.id);
+    expect(service.get(runner.id)?.phase).toBe(SetupPhase.AwaitingApproval);
+    await writeFile(join(environment.CODEX_HOME!, 'approve'), 'approved');
+    await vi.waitFor(() => expect(service.get(runner.id)?.phase).toBe(SetupPhase.Succeeded));
+    expect(service.get(runner.id)?.challenge).toBeUndefined();
+    expect(await peer.check(runnerId)).toMatchObject({ status: 'authenticated' });
+    expect(peer.list().find((item) => item.id === runnerId)?.session).toBeUndefined();
+  });
   it('requires operator authentication and rejects cross-origin setup', async () => {
     const { server, cookie, connectionId } = await fixture();
     expect((await server.inject('/api/v1/connections')).statusCode).toBe(401);
@@ -108,7 +136,9 @@ describe('composed connection API with real fake CLI processes', () => {
     const started = await command('connect');
     expect(started.statusCode).toBe(202);
     const id: string = started.json().data.id;
-    await vi.waitFor(() => expect(service.get(id)?.challenge?.code).toBe('ABCD-1234'));
+    await vi.waitFor(() =>
+      expect(service.get(id)?.challenge).toMatchObject({ kind: 'device-code', code: 'ABCD-1234' }),
+    );
     const reattached = await server.inject({ url: '/api/v1/connections', headers: { cookie } });
     expect(reattached.headers['cache-control']).toBe('no-store');
     expect(reattached.json().data[0].session.id).toBe(id);

@@ -1412,27 +1412,27 @@ function createSandboxSetupDependencies(root: CompositionRoot) {
       if ((await isReadable(sourceAuth)) && !(await isReadable(targetAuth)))
         await copyFile(sourceAuth, targetAuth);
     },
-    configureRepositoryAccess: async (): Promise<void> => {
+    configureConnection: async (connectionId: string): Promise<void> => {
       const service = connectionSetup(root);
-      let session = await service.start(service.list()[0]!.id, randomUUID());
-      let shownCode: string | undefined;
+      let session = await service.start(connectionId, randomUUID());
+      let shownUrl: string | undefined;
       const cancel = () => {
         void service.cancel(session.id);
       };
       process.once('SIGINT', cancel);
       try {
         while (isSetupActive(session.phase)) {
-          if (session.challenge && session.challenge.code !== shownCode) {
-            shownCode = session.challenge.code;
+          if (session.challenge && session.challenge.url !== shownUrl) {
+            shownUrl = session.challenge.url;
             process.stdout.write(
-              `Open ${session.challenge.url} and enter ${session.challenge.code}\n`,
+              `Open ${session.challenge.url}${'code' in session.challenge ? ` and enter ${session.challenge.code}` : ''}\n`,
             );
           }
           await new Promise<void>((resolve) => setTimeout(resolve, 200));
           session = service.get(session.id)!;
         }
         if (session.phase !== SetupPhase.Succeeded)
-          throw new Error(session.detail ?? 'GitHub setup did not complete');
+          throw new Error(session.detail ?? 'Connection setup did not complete');
       } finally {
         process.off('SIGINT', cancel);
       }

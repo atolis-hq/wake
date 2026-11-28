@@ -25,3 +25,21 @@ initial state, connect, and reload while approval is pending. Have the operator
 approve the device code in their browser. Verify the final identity with a
 separate CLI process, then restart the sandbox and check again from the UI.
 Never point this experiment at the operator's production credential home.
+
+
+## Second provider: Codex
+
+`codex.mjs` is a permanent zero-token process fixture with an isolated `CODEX_HOME`.
+It emits the device challenge shape captured from sandbox `codex-cli 0.172.0` on
+2026-11-28, with an example code replacing the live value. ANSI colouring, stderr
+output and the 4+5 character code are intentional. Approval is an explicit fixture
+marker. `login status` distinguishes saved ChatGPT login from missing login; it is
+not an online identity or entitlement verification.
+
+The live probe used a disposable sandbox home, never the host Codex credentials.
+Browser-link presentation tests use a synthetic long OAuth URL; they do not prove
+Claude's authentication protocol or callbacks.
+
+The second live web login was approved by the operator. The CLI reported saved
+ChatGPT login and the real UI confirmed it again after sandbox restart. GitHub's
+test identity remained intact. This proves login persistence, not model access.

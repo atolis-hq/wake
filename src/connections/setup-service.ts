@@ -148,7 +148,7 @@ export class ConnectionSetupService {
 
   private async run(adapter: ConnectionSetupAdapter, entry: Entry) {
     let phase: SetupPhase = SetupPhase.Succeeded;
-    let detail = 'Authentication and setup verified.';
+    let detail = 'Setup completed and the CLI authentication check passed.';
     try {
       await adapter.setup(entry.controller.signal, (progress) => {
         if (entry.controller.signal.aborted) return;

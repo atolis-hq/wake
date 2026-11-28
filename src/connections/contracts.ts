@@ -29,6 +29,24 @@ export interface ConnectionCheck {
   readonly checkedAt: string;
 }
 
+export const SetupInteractionKind = defineClosedVocabulary({
+  DeviceCode: 'device-code',
+  BrowserLink: 'browser-link',
+} as const);
+
+export type SetupInteractionKind = ValueOf<typeof SetupInteractionKind>;
+
+export interface DeviceCodeChallenge {
+  readonly kind: typeof SetupInteractionKind.DeviceCode;
+  readonly url: string;
+  readonly code: string;
+}
+
+export interface BrowserLinkChallenge {
+  readonly kind: typeof SetupInteractionKind.BrowserLink;
+  readonly url: string;
+}
+
 export interface SetupSession {
   readonly id: string;
   readonly connectionId: string;
@@ -36,7 +54,7 @@ export interface SetupSession {
   readonly startedAt: string;
   readonly finishedAt?: string;
   readonly detail?: string;
-  readonly challenge?: { readonly url: string; readonly code: string };
+  readonly challenge?: DeviceCodeChallenge | BrowserLinkChallenge;
 }
 
 export interface ConnectionDescription {
@@ -45,6 +63,7 @@ export interface ConnectionDescription {
   readonly environment: string;
   readonly canConnect: boolean;
   readonly setupDetail?: string;
+  readonly recoveryDetail?: string;
 }
 
 export interface ConnectionView extends ConnectionDescription {

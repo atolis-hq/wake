@@ -7,8 +7,8 @@ export interface SandboxSetupDependencies {
   readonly runInteractive: (command: string, arguments_: readonly string[]) => Promise<void>;
   readonly ensureSshKey: () => Promise<void>;
   readonly prepareCodexHome: () => Promise<void>;
-  /** Uses the shared connection service, including git credentials and author identity. */
-  readonly configureRepositoryAccess: () => Promise<void>;
+  /** Uses the registered connection adapter and shared setup lifecycle. */
+  readonly configureConnection: (connectionId: string) => Promise<void>;
   readonly log: (message: string) => void;
 }
 
@@ -22,7 +22,7 @@ export async function runSandboxSetup(deps: SandboxSetupDependencies): Promise<v
     deps.log(
       'Use a dedicated GitHub identity with only the repository access Wake needs when possible.',
     );
-    await deps.configureRepositoryAccess();
+    await deps.configureConnection('github-cli');
   } else {
     deps.log('Skipping GitHub auth setup.');
   }
@@ -31,8 +31,7 @@ export async function runSandboxSetup(deps: SandboxSetupDependencies): Promise<v
     await deps.runInteractive('claude', ['auth', 'login', '--claudeai']);
   else deps.log('Skipping Claude auth setup.');
 
-  if (await deps.prompt('Configure Codex auth? [y/N]'))
-    await deps.runInteractive('codex', ['login', '--device-auth']);
+  if (await deps.prompt('Configure Codex auth? [y/N]')) await deps.configureConnection('codex-cli');
   else deps.log('Skipping Codex auth setup.');
 
   if (await deps.prompt('Configure Cursor auth? [y/N]'))

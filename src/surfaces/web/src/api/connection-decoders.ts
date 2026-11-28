@@ -1,5 +1,17 @@
 import { z } from 'zod';
-import { ConnectionStatusValue, SetupPhaseValue } from '../../../api/contracts/connections.js';
+import {
+  ConnectionStatusValue,
+  SetupInteractionKindValue,
+  SetupPhaseValue,
+} from '../../../api/contracts/connections.js';
+
+const approvalUrlSchema = z
+  .url()
+  .max(16_384)
+  .refine((value) => {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  }, 'Approval links must use HTTPS without embedded credentials');
 
 export const connectionCheckSchema = z.object({
   status: z.enum(ConnectionStatusValue),
@@ -15,10 +27,18 @@ const sessionSchema = z.object({
   finishedAt: z.string().optional(),
   detail: z.string().optional(),
   challenge: z
-    .object({
-      url: z.literal('https://github.com/login/device'),
-      code: z.string().regex(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/),
-    })
+    .discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal(SetupInteractionKindValue.DeviceCode),
+        url: approvalUrlSchema,
+        code: z
+          .string()
+          .min(1)
+          .max(128)
+          .regex(/^[A-Za-z0-9-]+$/),
+      }),
+      z.object({ kind: z.literal(SetupInteractionKindValue.BrowserLink), url: approvalUrlSchema }),
+    ])
     .optional(),
 });
 const connectionSchema = z.object({
@@ -27,6 +47,7 @@ const connectionSchema = z.object({
   environment: z.string(),
   canConnect: z.boolean(),
   setupDetail: z.string().optional(),
+  recoveryDetail: z.string().optional(),
   check: connectionCheckSchema,
   session: sessionSchema.optional(),
 });
@@ -38,4 +59,5 @@ export const decodeConnectionCheck = (value: unknown) => connectionCheckSchema.p
 export const decodeSetupSession = (value: unknown) => sessionSchema.parse(value);
 
 export type ConnectionView = z.infer<typeof connectionSchema>;
+
 export type ConnectionSession = z.infer<typeof sessionSchema>;

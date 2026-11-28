@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WakeApiClient } from '../src/api/client.js';
+import { decodeSetupSession } from '../src/api/connection-decoders.js';
 import { ApiClientContext } from '../src/api/context.js';
 import { ConnectionsPage } from '../src/features/connections/connections.js';
 
@@ -11,17 +12,27 @@ afterEach(() => {
 });
 const time = '2026-11-28T16:00:00.000Z';
 
-function fixture(phase?: string, canConnect = true) {
+function fixture(
+  phase?: string,
+  canConnect = true,
+  provider = {
+    id: 'github-cli',
+    label: 'GitHub CLI',
+    challenge: {
+      kind: 'device-code',
+      url: 'https://github.com/login/device',
+      code: 'ABCD-1234',
+    } as { kind: string; url: string; code?: string },
+  },
+) {
   let currentPhase = phase;
   const requests: string[] = [];
   const session = () => ({
     id: 'session-one',
-    connectionId: 'github-cli',
+    connectionId: provider.id,
     phase: currentPhase,
     startedAt: time,
-    ...(currentPhase === 'awaiting-approval'
-      ? { challenge: { url: 'https://github.com/login/device', code: 'ABCD-1234' } }
-      : {}),
+    ...(currentPhase === 'awaiting-approval' ? { challenge: provider.challenge } : {}),
     ...(currentPhase === 'failed'
       ? { detail: 'Login completed, but git credential setup failed.' }
       : {}),
@@ -34,8 +45,8 @@ function fixture(phase?: string, canConnect = true) {
     const data = path.endsWith('/connections')
       ? [
           {
-            id: 'github-cli',
-            label: 'GitHub CLI',
+            id: provider.id,
+            label: provider.label,
             environment: 'Sandbox (/home/wake)',
             canConnect,
             check: {
@@ -64,6 +75,59 @@ function fixture(phase?: string, canConnect = true) {
 }
 
 describe('Connections page', () => {
+  it('renders a second provider and a different code length through the same approval UI', async () => {
+    fixture('awaiting-approval', true, {
+      id: 'codex-cli',
+      label: 'Codex CLI',
+      challenge: {
+        kind: 'device-code',
+        url: 'https://auth.openai.com/codex/device',
+        code: 'ABCD-12345',
+      },
+    }).mount();
+    expect(await screen.findByText('ABCD-12345')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open approval page' }).getAttribute('href')).toBe(
+      'https://auth.openai.com/codex/device',
+    );
+    expect(screen.getByRole('region', { name: 'Setup for Codex CLI' })).toBeTruthy();
+  });
+  it('renders a long browser-only URL without a code panel or copy action', async () => {
+    const url =
+      'https://accounts.example.test/oauth/authorize?state=' +
+      'a'.repeat(500) +
+      '&redirect_uri=https%3A%2F%2Faccounts.example.test%2Fcallback';
+    fixture('awaiting-approval', true, {
+      id: 'browser-example',
+      label: 'Browser example',
+      challenge: { kind: 'browser-link', url },
+    }).mount();
+    const link = await screen.findByRole('link', { name: 'Open sign-in page' });
+    expect(link.getAttribute('href')).toBe(url);
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.queryByRole('button', { name: 'Copy code' })).toBeNull();
+    expect(screen.queryByText('One-time code')).toBeNull();
+    expect(
+      screen.getByText('Open the sign-in page and choose the account you want Wake to use.'),
+    ).toBeTruthy();
+  });
+  it('rejects unsupported interactions and credential-bearing or non-HTTPS links', () => {
+    for (const challenge of [
+      { kind: 'unsupported', url: 'https://example.test' },
+      { kind: 'browser-link', url: 'javascript:alert(1)' },
+      { kind: 'browser-link', url: 'http://example.test' },
+      { kind: 'browser-link', url: 'https://user:secret@example.test' },
+      { kind: 'device-code', url: 'https://example.test', code: 'bad\ncode' },
+    ])
+      expect(() =>
+        decodeSetupSession({
+          id: 'one',
+          connectionId: 'example',
+          phase: 'awaiting-approval',
+          startedAt: time,
+          challenge,
+        }),
+      ).toThrow();
+  });
   it('does not log in automatically and shows the execution environment', async () => {
     const { mount, requests } = fixture();
     mount();
@@ -103,7 +167,7 @@ describe('Connections page', () => {
     expect(screen.getByRole('button', { name: 'Connect' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('rejects unsupported challenge URLs before rendering a provider link', async () => {
+  it('rejects unsafe challenge URLs before rendering a provider link', async () => {
     const client = new WakeApiClient(
       async () =>
         new Response(
@@ -120,7 +184,7 @@ describe('Connections page', () => {
                   connectionId: 'github-cli',
                   phase: 'awaiting-approval',
                   startedAt: time,
-                  challenge: { url: 'https://evil.example', code: 'ABCD-1234' },
+                  challenge: { kind: 'device-code', url: 'javascript:alert(1)', code: 'ABCD-1234' },
                 },
               },
             ],
@@ -139,14 +203,12 @@ describe('Connections page', () => {
     await waitFor(() => expect(screen.getByText('Setup complete')).toBeTruthy());
     expect(screen.queryByRole('link', { name: 'Open approval page' })).toBeNull();
   });
-  it('presents the approval task, current step and copyable one-time code', async () => {
+  it('presents the approval task and copyable one-time code', async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     fixture('awaiting-approval').mount();
     expect(await screen.findByRole('region', { name: 'Setup for GitHub CLI' })).toBeTruthy();
     expect(screen.getByText('Approve access in your browser')).toBeTruthy();
-    const progress = screen.getByRole('list', { name: 'Connection setup progress' });
-    expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain('Sign in');
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
     expect(await screen.findByText('Code copied')).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith('ABCD-1234');

@@ -20,3 +20,9 @@ Browser disconnect does not cancel setup. Server restart loses sessions; operato
 
 ## Extension rules
 Providers implement ConnectionSetupAdapter; activity runners retain their existing execution contract.
+Approval interactions are typed as device-code (URL plus code) or browser-link (URL only).
+Provider adapters own trusted destinations, output parsing and the meaning of their
+checks. A local saved-login check must not claim online identity or access verification.
+Browser callbacks that require pasted input need a separate typed interaction and
+input lifecycle before an adapter can support them. Raw terminal streams are not an
+extension mechanism.
