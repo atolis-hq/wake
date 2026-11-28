@@ -39,7 +39,7 @@ it.each(['closed', 'cancelled'] as const)(
           activity: 'long-running',
           with: {},
           execution: { workspace: 'none' },
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
         },
       },
     });

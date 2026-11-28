@@ -405,7 +405,9 @@ describe('workflow routes that conclude work (real services)', () => {
 it.each([WorkStatus.Closed, WorkStatus.Cancelled])(
   'concludes idle, blocked and completed delegated WorkItems when their parent is %s',
   async (outcome) => {
-    const { world, workItemId: parent } = await setup({ only: stage({ done: { then: 'done' } }) });
+    const { world, workItemId: parent } = await setup({
+      only: stage({ done: { then: 'done', concludesWork: false } }),
+    });
     const children = [];
     for (const kind of ['idle', 'blocked', 'completed']) {
       const child = await world.work.create(
