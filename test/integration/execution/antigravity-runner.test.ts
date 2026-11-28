@@ -80,6 +80,13 @@ describe('Antigravity captured output', () => {
     },
   );
 
+  it('classifies an observed individual-quota error as provider-quota-exceeded', () => {
+    expect(antigravityFailure(fixture('quota.jsonl'))).toEqual({
+      kind: 'provider-quota-exceeded',
+      message: expect.stringContaining('Individual quota reached'),
+    });
+  });
+
   it('requires a final result rather than partial events or prose', () => {
     expect(parseAntigravityOutput('{"event":"step_update"}\nplain text')).toEqual({});
     expect(parseAntigravityOutput('null\n[]\n{}')).toEqual({});

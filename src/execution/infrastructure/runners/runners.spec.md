@@ -239,7 +239,7 @@ and complete usage leave this component. Adapters never decide workflow routes.
 - Antigravity uses nested stream-json results, rejects non-SUCCESS, structured permission denials,
   missing final answers and changed resume IDs. Its usage is cumulative, input
   excludes cache reads, and thinking is included in output. It subtracts the
-  supplied baseline without estimating cost or classifying unobserved quota errors.
+  supplied baseline without estimating cost or classifying unobserved quota errors (Antigravity classifies the observed `Individual quota reached` result error as `provider-quota-exceeded`).
 - Antigravity injects workspace `.agents/mcp_config.json` through prepare/cleanup,
   refuses existing config and overlapping workspace invocations, and removes only
   its own file after every exit. Workspace-less MCP invocations use an isolated
