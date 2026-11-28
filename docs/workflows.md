@@ -1286,7 +1286,10 @@ behavior of an omitted flag: the WorkItem remains open. Choose `true` only when
 completion should close the WorkItem under the existing primary-instance policy.
 Resource transitions omitting `then` inherit the parent completion decision.
 
-`wake doctor` reports each declared Activity outcome without a route as an error.
+`wake doctor` reports each applicable declared Activity outcome without a route as an error.
+The built-in `pr.approve` and `pr.merge` activities can return `integrated` only
+with a parent delivery `scope`; unscoped stages do not need an `integrated`
+route or opt-out. Scoped stages must route or explicitly opt out of it.
 Add an explicit route, such as `blocked: { then: await-human }`, or set the
 stage's `intentionallyUnroutedOutcomes: [blocked]` to acknowledge that specific
 omission. Entries must be declared by that stage's Activity and must not already

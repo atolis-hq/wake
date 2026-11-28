@@ -31,6 +31,38 @@ async function runDoctor(wakeRoot: string): Promise<{
 }
 
 describe('E2E-OPS-002: doctor diagnostics — prompt templates and provider connectivity', () => {
+  it.each(['pr.approve', 'pr.merge'])(
+    'requires integrated routing only for scoped %s stages',
+    async (activity) => {
+      const world = await ProcessWorld.create();
+      worlds.push(world);
+      await world.tick();
+      for (const scoped of [false, true]) {
+        await writeFile(
+          join(world.wakeRoot, 'config.workflows.yaml'),
+          `default:
+  stages:
+    delivery:
+      activity: ${activity}
+      with: { target: primary${activity === 'pr.merge' ? ', method: squash, requireChecks: true' : ''}${scoped ? ', scope: { delivery: next }' : ''} }
+      on:
+        waiting: { then: await-human }
+        done: { then: done, concludesWork: false }
+        blocked: { then: await-human }
+        failed: { then: await-human }
+`,
+        );
+        const report = await runDoctor(world.wakeRoot);
+        const errors = report.failures.filter((failure) => failure.includes('declared outcome'));
+        expect(errors).toEqual(
+          scoped
+            ? ['Workflow "default" stage "delivery": declared outcome "integrated" has no route.']
+            : [],
+        );
+      }
+    },
+  );
+
   it('fails when a configured workflow stage references a prompt template that cannot be loaded', async () => {
     const world = await ProcessWorld.create();
     worlds.push(world);

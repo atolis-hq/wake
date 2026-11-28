@@ -76,7 +76,86 @@ async function startChild(world: TestWorld, workItemId: string, parent: string, 
 }
 
 describe('workflow routes that conclude work (real services)', () => {
-  it('leaves work open when the route makes no declaration', async () => {
+  it.each([true, false])(
+    'applies concludesWork=%s after a rejected watch verdict',
+    async (concludesWork) => {
+      const world = new TestWorld();
+      registerStep(world);
+      world.registerActivity({
+        name: activityName('reject-review'),
+        inputSchema: z.object({}).strict(),
+        outcomeSchema: z.object({ kind: z.literal('rejected') }).strict(),
+        outcomeKinds: ['rejected'],
+        resources: [],
+        executionKind: 'deterministic',
+        handler: {
+          async execute() {
+            return { kind: 'rejected' as const };
+          },
+        },
+      });
+      world.configureWorkflow('review', {
+        stages: {
+          review: {
+            activity: 'reject-review',
+            with: {},
+            requiresApproval: false,
+            on: { rejected: { then: 'done', concludesWork: false } },
+          },
+        },
+      });
+      world.configureWorkflow('main', {
+        stages: {
+          only: {
+            activity: 'step',
+            with: {},
+            requiresApproval: false,
+            on: {
+              done: {
+                then: 'done',
+                concludesWork: false,
+                watchGates: [{ watch: 'review', onReject: { then: 'done', concludesWork } }],
+              },
+            },
+          },
+        },
+        watches: [
+          {
+            id: 'review',
+            while: { stages: ['only'], statuses: ['waiting'] },
+            on: { events: ['review.requested'] },
+            workflow: 'review',
+            maxPerGroup: 1,
+          },
+        ],
+      });
+      const work = await world.createWork({ objective: 'reject review and complete' });
+      const instance = await world.startWorkflow({
+        workItemId: work.workItemId,
+        workflowName: 'main',
+      });
+      await world.advanceUntilSettled(work.workItemId);
+      expect(await world.viewWork(work.workItemId)).toMatchObject({ state: WorkStatus.Open });
+      await world.triggerWatch('review.requested', 'review-rejection');
+      await world.advanceUntilSettled(work.workItemId);
+      for (let pass = 0; pass < 3; pass += 1) await world.advance(work.workItemId);
+      expect(await world.viewWorkflow(instance.workflowInstanceId)).toMatchObject({
+        status: WorkflowStatus.Completed,
+      });
+      expect((await world.viewWorkflow(instance.workflowInstanceId))?.concludesWork).toBe(
+        concludesWork ? true : undefined,
+      );
+      expect(await world.viewWork(work.workItemId)).toMatchObject({
+        state: concludesWork ? WorkStatus.Closed : WorkStatus.Open,
+      });
+      expect(await world.events(CLOSED)).toHaveLength(concludesWork ? 1 : 0);
+      expect((await world.events('orchestration.signal-accepted'))[0]?.event.payload).toMatchObject(
+        { outcome: 'rejected' },
+      );
+    },
+  );
+
+  it('leaves work open when the route explicitly declines conclusion', async () => {
     const { world, workItemId } = await setup({
       only: stage({ done: { then: 'done', concludesWork: false } }),
     });
