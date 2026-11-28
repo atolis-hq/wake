@@ -29,7 +29,10 @@ const stage = (workspace: string) => ({
   with: { prompt: 'Review the change' },
   execution: { workspace },
   requiresApproval: false,
-  on: { done: { then: 'done' }, rejected: { then: 'done' } },
+  on: {
+    done: { then: 'done', concludesWork: false },
+    rejected: { then: 'done', concludesWork: false },
+  },
 });
 
 it('accepts the operator /extend for a delegated child blocked on a review-recovery budget (live corum#142 shape)', async () => {

@@ -49,6 +49,74 @@ const stage = (on: Record<string, unknown>) => ({
 });
 
 describe('route concludesWork', () => {
+  it('rejects an omitted completion decision', () => {
+    expect(() =>
+      compileWorkflow('w', { stages: { only: stage({ done: { then: 'done' } }) } }, registry()),
+    ).toThrow(/requires explicit concludesWork/);
+  });
+  it('validates narrowly scoped intentionally unrouted outcomes', () => {
+    for (const outcome of ['done', 'unknown']) {
+      expect(() =>
+        compileWorkflow(
+          'w',
+          {
+            stages: {
+              only: {
+                ...stage({ done: { then: 'done', concludesWork: false } }),
+                intentionallyUnroutedOutcomes: [outcome],
+              },
+            },
+          },
+          registry(),
+        ),
+      ).toThrow(/invalid intentionallyUnroutedOutcomes/);
+    }
+  });
+
+  it.each([undefined, false, true])(
+    'requires an explicit watch rejection completion decision: %s',
+    (decision) => {
+      const compile = () =>
+        compileWorkflow(
+          'w',
+          {
+            watches: [
+              {
+                id: 'review',
+                while: { stages: ['only'], statuses: ['waiting'] },
+                schedule: { cron: '0 * * * *' },
+                workflow: 'w',
+                maxPerGroup: 1,
+              },
+            ],
+            stages: {
+              only: stage({
+                done: {
+                  then: 'done',
+                  concludesWork: false,
+                  watchGates: [
+                    {
+                      watch: 'review',
+                      onReject: {
+                        then: 'done',
+                        ...(decision === undefined ? {} : { concludesWork: decision }),
+                      },
+                    },
+                  ],
+                },
+              }),
+            },
+          },
+          registry(),
+        );
+      if (decision === undefined) expect(compile).toThrow(/requires explicit concludesWork/);
+      else
+        expect(
+          compile().stages[stageName('only')]?.on.done?.watchGates?.[0]?.onRejectTarget,
+        ).toEqual(decision ? { kind: 'complete', concludesWork: true } : { kind: 'complete' });
+    },
+  );
+
   it('compiles on a done route into the complete target', () => {
     const compiled = compileWorkflow(
       'w',
@@ -61,8 +129,8 @@ describe('route concludesWork', () => {
     });
   });
 
-  it('omits the declaration when absent or false', () => {
-    for (const route of [{ then: 'done' }, { then: 'done', concludesWork: false }]) {
+  it('omits the durable declaration for explicit false', () => {
+    for (const route of [{ then: 'done', concludesWork: false }]) {
       const compiled = compileWorkflow(
         'w',
         { stages: { only: stage({ done: route }) } },
@@ -79,7 +147,7 @@ describe('route concludesWork', () => {
         {
           stages: {
             first: stage({ done: { then: 'second', concludesWork: true } }),
-            second: stage({ done: { then: 'done' } }),
+            second: stage({ done: { then: 'done', concludesWork: false } }),
           },
         },
         registry(),
@@ -92,6 +160,12 @@ describe('route concludesWork', () => {
       compileWorkflow('w', { stages: { only: stage({ done: route }) } } as never, registry())
         .stages[stageName('only')]?.on.done?.resourceTransitions;
     const merged = { events: ['pr.state-changed'], where: { state: 'merged' } };
+
+    it('rejects an entry that completes independently without a decision', () => {
+      expect(() =>
+        compile({ then: 'wait', resourceTransitions: [{ ...merged, then: 'done' }] }),
+      ).toThrow(/requires explicit concludesWork/);
+    });
 
     it('carries an entry-level declaration on a then: done entry', () => {
       const entries = compile({
@@ -110,8 +184,11 @@ describe('route concludesWork', () => {
       expect(entries?.[0]?.target).toEqual({ kind: 'complete', concludesWork: true });
     });
 
-    it('does not conclude when no declaration is made', () => {
-      const entries = compile({ then: 'wait', resourceTransitions: [{ ...merged, then: 'done' }] });
+    it('does not conclude with an explicit false decision', () => {
+      const entries = compile({
+        then: 'wait',
+        resourceTransitions: [{ ...merged, then: 'done', concludesWork: false }],
+      });
       expect(entries?.[0]?.target).toEqual({ kind: 'complete' });
     });
 
@@ -134,7 +211,12 @@ describe('route concludesWork', () => {
       'w',
       {
         stages: {
-          only: stage({ done: { then: 'done', ...(concludesWork ? { concludesWork } : {}) } }),
+          only: stage({
+            done: {
+              then: 'done',
+              concludesWork,
+            },
+          }),
         },
       },
       registry(),
@@ -168,7 +250,7 @@ describe('route concludesWork', () => {
     });
   });
 
-  it('does not record a declaration when the route has none', async () => {
+  it('does not record a declaration for explicit false', async () => {
     const { service, id } = await completed(false);
     const view = await service.get(id);
     expect(view?.status).toBe(WorkflowStatus.Completed);

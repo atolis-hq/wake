@@ -48,7 +48,10 @@ it.each([WorkflowStatus.Completed, WorkflowStatus.Superseded])(
         with: { template: 'assignment' },
         execution: { workspace: 'none' },
         requiresApproval: false,
-        on: { done: { then: 'done' }, failed: { then: 'done' } },
+        on: {
+          done: { then: 'done', concludesWork: false },
+          failed: { then: 'done', concludesWork: false },
+        },
       };
       const compose = (journal: InMemoryEventJournal) =>
         createCompositionRoot(home, {

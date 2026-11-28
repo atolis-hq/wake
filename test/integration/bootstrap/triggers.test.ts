@@ -96,7 +96,7 @@ async function fixture(
                 activity: 'agent',
                 requiresApproval: false,
                 with: { prompt: 'Inspect configured task' },
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
               },
             },
           },
@@ -1122,7 +1122,10 @@ describe('durable trigger coordination', () => {
                 activity: 'agent',
                 requiresApproval: false,
                 with: { prompt: 'Inspect' },
-                on: { done: { then: 'done' }, failed: { retry: { max: 1 }, then: 'await-human' } },
+                on: {
+                  done: { then: 'done', concludesWork: false },
+                  failed: { retry: { max: 1 }, then: 'await-human' },
+                },
               },
             },
           },
@@ -1524,7 +1527,10 @@ it('starts a new manual invocation after exhausted failures without resuming or 
               activity: 'agent',
               requiresApproval: false,
               with: { prompt: 'Inspect' },
-              on: { done: { then: 'done' }, failed: { retry: { max: 1 }, then: 'done' } },
+              on: {
+                done: { then: 'done', concludesWork: false },
+                failed: { retry: { max: 1 }, then: 'done', concludesWork: false },
+              },
             },
           },
         },
@@ -1701,7 +1707,7 @@ it.each([
         requiresApproval: false,
         execution: { runnerPool },
         with: { prompt: 'Inspect configured task' },
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
       },
     });
     const config = parseRootConfig({

@@ -9,7 +9,7 @@ const configured = {
 it('preserves configured required outputs and allows strengthening optional requirements', () => {
   const config = workflowDefinitionConfigSchema.parse({
     outputs: configured,
-    stages: { work: { activity: 'agent', on: { done: { then: 'done' } } } },
+    stages: { work: { activity: 'agent', on: { done: { then: 'done', concludesWork: false } } } },
   });
   expect(config.outputs).toEqual(configured);
   expect(() =>

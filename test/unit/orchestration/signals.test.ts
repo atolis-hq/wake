@@ -174,7 +174,11 @@ async function rejectedApprovalWaitingService(
             },
           },
         },
-        implement: { activity: 'implement', with: {}, on: { blocked: { then: 'done' } } },
+        implement: {
+          activity: 'implement',
+          with: {},
+          on: { blocked: { then: 'done', concludesWork: false } },
+        },
       },
     },
     activities,
@@ -445,7 +449,15 @@ it('blocks distinct workflow instances under one command without reusing an even
   });
   const definition = compileWorkflow(
     'default',
-    { stages: { run: { activity: 'blockable', with: {}, on: { done: { then: 'done' } } } } },
+    {
+      stages: {
+        run: {
+          activity: 'blockable',
+          with: {},
+          on: { done: { then: 'done', concludesWork: false } },
+        },
+      },
+    },
     activities,
   );
   const service = createOrchestrationService(journal, work, { default: definition });

@@ -45,7 +45,7 @@ async function world() {
       implement: {
         activity: 'implement',
         with: {},
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
         requiresApproval: false,
       },
     },
@@ -1645,7 +1645,7 @@ it('orders durable workflow activations through advanceOnce with one available s
         activity: 'dispatch-agent',
         with: {},
         requiresApproval: false,
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
       },
     },
   });

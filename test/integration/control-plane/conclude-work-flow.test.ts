@@ -76,8 +76,89 @@ async function startChild(world: TestWorld, workItemId: string, parent: string, 
 }
 
 describe('workflow routes that conclude work (real services)', () => {
-  it('leaves work open when the route makes no declaration', async () => {
-    const { world, workItemId } = await setup({ only: stage({ done: { then: 'done' } }) });
+  it.each([true, false])(
+    'applies concludesWork=%s after a rejected watch verdict',
+    async (concludesWork) => {
+      const world = new TestWorld();
+      registerStep(world);
+      world.registerActivity({
+        name: activityName('reject-review'),
+        inputSchema: z.object({}).strict(),
+        outcomeSchema: z.object({ kind: z.literal('rejected') }).strict(),
+        outcomeKinds: ['rejected'],
+        resources: [],
+        executionKind: 'deterministic',
+        handler: {
+          async execute() {
+            return { kind: 'rejected' as const };
+          },
+        },
+      });
+      world.configureWorkflow('review', {
+        stages: {
+          review: {
+            activity: 'reject-review',
+            with: {},
+            requiresApproval: false,
+            on: { rejected: { then: 'done', concludesWork: false } },
+          },
+        },
+      });
+      world.configureWorkflow('main', {
+        stages: {
+          only: {
+            activity: 'step',
+            with: {},
+            requiresApproval: false,
+            on: {
+              done: {
+                then: 'done',
+                concludesWork: false,
+                watchGates: [{ watch: 'review', onReject: { then: 'done', concludesWork } }],
+              },
+            },
+          },
+        },
+        watches: [
+          {
+            id: 'review',
+            while: { stages: ['only'], statuses: ['waiting'] },
+            on: { events: ['review.requested'] },
+            workflow: 'review',
+            maxPerGroup: 1,
+          },
+        ],
+      });
+      const work = await world.createWork({ objective: 'reject review and complete' });
+      const instance = await world.startWorkflow({
+        workItemId: work.workItemId,
+        workflowName: 'main',
+      });
+      await world.advanceUntilSettled(work.workItemId);
+      expect(await world.viewWork(work.workItemId)).toMatchObject({ state: WorkStatus.Open });
+      await world.triggerWatch('review.requested', 'review-rejection');
+      await world.advanceUntilSettled(work.workItemId);
+      for (let pass = 0; pass < 3; pass += 1) await world.advance(work.workItemId);
+      expect(await world.viewWorkflow(instance.workflowInstanceId)).toMatchObject({
+        status: WorkflowStatus.Completed,
+      });
+      expect((await world.viewWorkflow(instance.workflowInstanceId))?.concludesWork).toBe(
+        concludesWork ? true : undefined,
+      );
+      expect(await world.viewWork(work.workItemId)).toMatchObject({
+        state: concludesWork ? WorkStatus.Closed : WorkStatus.Open,
+      });
+      expect(await world.events(CLOSED)).toHaveLength(concludesWork ? 1 : 0);
+      expect((await world.events('orchestration.signal-accepted'))[0]?.event.payload).toMatchObject(
+        { outcome: 'rejected' },
+      );
+    },
+  );
+
+  it('leaves work open when the route explicitly declines conclusion', async () => {
+    const { world, workItemId } = await setup({
+      only: stage({ done: { then: 'done', concludesWork: false } }),
+    });
     const instance = await world.startWorkflow({ workItemId, workflowName: 'main' });
     await world.advanceUntilSettled(workItemId);
     await world.advance(workItemId);
@@ -126,7 +207,9 @@ describe('workflow routes that conclude work (real services)', () => {
   });
 
   it('keeps a completed instance completed when the work is closed externally', async () => {
-    const { world, workItemId } = await setup({ only: stage({ done: { then: 'done' } }) });
+    const { world, workItemId } = await setup({
+      only: stage({ done: { then: 'done', concludesWork: false } }),
+    });
     const instance = await world.startWorkflow({ workItemId, workflowName: 'main' });
     await world.advanceUntilSettled(workItemId);
     await world.closeWork(workItemId, 'issue closed as completed');
@@ -153,7 +236,9 @@ describe('workflow routes that conclude work (real services)', () => {
   it('blocks a still-waiting sibling when the primary concludes the work', async () => {
     const { world, workItemId } = await setup(
       { only: stage({ done: { then: 'done', concludesWork: true } }) },
-      { gated: stage({ done: { then: 'done' } }, { requiresApproval: true }) },
+      {
+        gated: stage({ done: { then: 'done', concludesWork: false } }, { requiresApproval: true }),
+      },
     );
     const primary = await world.startWorkflow({ workItemId, workflowName: 'main' });
     const sibling = await startChild(world, workItemId, primary.workflowInstanceId, 'sibling');
@@ -170,7 +255,9 @@ describe('workflow routes that conclude work (real services)', () => {
 
   it('does not close the work when only a non-primary instance declares it', async () => {
     const { world, workItemId } = await setup(
-      { gated: stage({ done: { then: 'done' } }, { requiresApproval: true }) },
+      {
+        gated: stage({ done: { then: 'done', concludesWork: false } }, { requiresApproval: true }),
+      },
       { only: stage({ done: { then: 'done', concludesWork: true } }) },
     );
     const primary = await world.startWorkflow({ workItemId, workflowName: 'main' });
@@ -318,7 +405,9 @@ describe('workflow routes that conclude work (real services)', () => {
 it.each([WorkStatus.Closed, WorkStatus.Cancelled])(
   'concludes idle, blocked and completed delegated WorkItems when their parent is %s',
   async (outcome) => {
-    const { world, workItemId: parent } = await setup({ only: stage({ done: { then: 'done' } }) });
+    const { world, workItemId: parent } = await setup({
+      only: stage({ done: { then: 'done', concludesWork: false } }),
+    });
     const children = [];
     for (const kind of ['idle', 'blocked', 'completed']) {
       const child = await world.work.create(

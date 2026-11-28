@@ -296,7 +296,7 @@ function recoveryOrderingConfig() {
             assert: {
               activity: 'assert-workspace-recovery',
               with: {},
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },

@@ -60,7 +60,7 @@ function blockedFailedFixture() {
           activity: 'implement',
           with: { attempt: 'operator' },
           execution: { runnerPool: 'recovery' },
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
         },
       },
     },
@@ -118,7 +118,7 @@ function waitingFailedFixture() {
           with: { attempt: 'operator' },
           execution: { runnerPool: 'recovery' },
           on: {
-            done: { then: 'done' },
+            done: { then: 'done', concludesWork: false },
             failed: { retry: { max: 2 }, then: 'await-human' },
           },
         },
@@ -169,7 +169,15 @@ function blockedAgentFixture() {
   });
   const definition = compileWorkflow(
     'default',
-    { stages: { refine: { activity: 'agent', with: {}, on: { done: { then: 'done' } } } } },
+    {
+      stages: {
+        refine: {
+          activity: 'agent',
+          with: {},
+          on: { done: { then: 'done', concludesWork: false } },
+        },
+      },
+    },
     activities,
   );
   const started = startInstance({

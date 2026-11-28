@@ -31,6 +31,38 @@ async function runDoctor(wakeRoot: string): Promise<{
 }
 
 describe('E2E-OPS-002: doctor diagnostics — prompt templates and provider connectivity', () => {
+  it.each(['pr.approve', 'pr.merge'])(
+    'requires integrated routing only for scoped %s stages',
+    async (activity) => {
+      const world = await ProcessWorld.create();
+      worlds.push(world);
+      await world.tick();
+      for (const scoped of [false, true]) {
+        await writeFile(
+          join(world.wakeRoot, 'config.workflows.yaml'),
+          `default:
+  stages:
+    delivery:
+      activity: ${activity}
+      with: { target: primary${activity === 'pr.merge' ? ', method: squash, requireChecks: true' : ''}${scoped ? ', scope: { delivery: next }' : ''} }
+      on:
+        waiting: { then: await-human }
+        done: { then: done, concludesWork: false }
+        blocked: { then: await-human }
+        failed: { then: await-human }
+`,
+        );
+        const report = await runDoctor(world.wakeRoot);
+        const errors = report.failures.filter((failure) => failure.includes('declared outcome'));
+        expect(errors).toEqual(
+          scoped
+            ? ['Workflow "default" stage "delivery": declared outcome "integrated" has no route.']
+            : [],
+        );
+      }
+    },
+  );
+
   it('fails when a configured workflow stage references a prompt template that cannot be loaded', async () => {
     const world = await ProcessWorld.create();
     worlds.push(world);
@@ -44,12 +76,12 @@ describe('E2E-OPS-002: doctor diagnostics — prompt templates and provider conn
       with: { template: implement }
       execution: { workspace: none, runnerPool: standard }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
 `,
     );
 
     const report = await runDoctor(world.wakeRoot);
-    expect(report.notices).toEqual(
+    expect(report.failures).toEqual(
       expect.arrayContaining([
         'Workflow "default" stage "implement": declared outcome "blocked" has no route.',
         'Workflow "default" stage "implement": declared outcome "failed" has no route.',
@@ -74,7 +106,7 @@ describe('E2E-OPS-002: doctor diagnostics — prompt templates and provider conn
       with: { template: implement }
       execution: { workspace: none, runnerPool: standard }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
 `,
     );
     await mkdir(join(world.wakeRoot, 'prompts'), { recursive: true });
@@ -273,10 +305,11 @@ surfaces:
   stages:
     inspect:
       activity: agent
+      intentionallyUnroutedOutcomes: [rejected, blocked, failed]
       with: { ${input} }
       execution: { workspace: none }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
 `,
       );
       await mkdir(join(world.wakeRoot, '.wake', 'transcripts'), { recursive: true });

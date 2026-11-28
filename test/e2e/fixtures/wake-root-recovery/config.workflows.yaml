@@ -16,4 +16,4 @@ default:
       activity: status.publish
       with: { body: recovered }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }

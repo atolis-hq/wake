@@ -11,3 +11,4 @@ workflows:
         on:
           done:
             then: done
+            concludesWork: false

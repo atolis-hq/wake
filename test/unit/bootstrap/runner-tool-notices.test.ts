@@ -22,7 +22,7 @@ function config(allowedTools: readonly string[] | undefined, runnerPool?: string
               activity: 'agent',
               with: { prompt: 'Inspect', ...(allowedTools === undefined ? {} : { allowedTools }) },
               execution: { workspace: 'none', ...(runnerPool ? { runnerPool } : {}) },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },

@@ -85,7 +85,7 @@ async function createRoot(
               implement: {
                 activity: agentActivityDefinition.name,
                 with: { prompt: 'ship' },
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
               },
             },
           },

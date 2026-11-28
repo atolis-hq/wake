@@ -49,7 +49,7 @@ it(`${promptScenario.id} renders a Wake-root prompt template through the compose
       activity: status.publish
       with: { body: Intake completed }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
 `,
   );
 

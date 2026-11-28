@@ -40,7 +40,15 @@ export function createTestIntakeRouting(
   const definitions: Record<string, CompiledWorkflow> = {};
   definitions[INTAKE_WORKFLOW] = compileWorkflow(
     INTAKE_WORKFLOW,
-    { stages: { start: { activity: 'intake.noop', with: {}, on: { done: { then: 'done' } } } } },
+    {
+      stages: {
+        start: {
+          activity: 'intake.noop',
+          with: {},
+          on: { done: { then: 'done', concludesWork: false } },
+        },
+      },
+    },
     activities,
     [INTAKE_WORKFLOW],
   );

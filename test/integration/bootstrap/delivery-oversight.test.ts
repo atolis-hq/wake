@@ -81,7 +81,7 @@ async function fixture(holdDelivery = false) {
             implement: {
               activity: 'agent',
               with: { prompt: 'Implement delivery' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },

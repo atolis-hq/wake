@@ -473,7 +473,7 @@ async function composed(
         run: {
           activity: 'fault-workflow',
           with: { prompt: 'fault matrix' },
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
@@ -503,7 +503,7 @@ async function composed(
         run: {
           activity: 'child',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
@@ -515,7 +515,7 @@ async function composed(
         run: {
           activity: 'scheduled',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },

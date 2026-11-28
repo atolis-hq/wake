@@ -38,7 +38,11 @@ function registry(): ActivityRegistry {
 describe('compiled workflow contracts', () => {
   it('accepts a bare watch id as watchGates shorthand', () => {
     expect(
-      outcomeRouteConfigSchema.safeParse({ then: 'done', watchGates: ['pr-review'] }).success,
+      outcomeRouteConfigSchema.safeParse({
+        then: 'done',
+        concludesWork: false,
+        watchGates: ['pr-review'],
+      }).success,
     ).toBe(true);
   });
 
@@ -46,6 +50,7 @@ describe('compiled workflow contracts', () => {
     expect(
       outcomeRouteConfigSchema.safeParse({
         then: 'done',
+        concludesWork: false,
         watchGates: [{ watch: 'pr-review', onReject: { then: 'implement' } }],
       }).success,
     ).toBe(true);
@@ -55,6 +60,7 @@ describe('compiled workflow contracts', () => {
     expect(
       outcomeRouteConfigSchema.safeParse({
         then: 'done',
+        concludesWork: false,
         watchGates: [{ watch: 'pr-review', extra: true }],
       }).success,
     ).toBe(false);
@@ -64,6 +70,7 @@ describe('compiled workflow contracts', () => {
     expect(
       outcomeRouteConfigSchema.safeParse({
         then: 'done',
+        concludesWork: false,
         resourceTransitions: [
           { events: ['pr.review-accepted'] },
           { events: ['pr.state-changed'], where: { state: 'merged' } },
@@ -74,6 +81,7 @@ describe('compiled workflow contracts', () => {
     expect(
       outcomeRouteConfigSchema.safeParse({
         then: 'done',
+        concludesWork: false,
         resourceTransitions: [{ events: ['pr.state-changed'], where: { state: 'closed' } }],
       }).success,
     ).toBe(false);
@@ -88,7 +96,7 @@ describe('compiled workflow contracts', () => {
             implement: {
               activity: 'implement',
               with: {},
-              on: { typo: { then: 'done' } },
+              on: { typo: { then: 'done', concludesWork: false } },
             },
           },
         },
@@ -112,7 +120,7 @@ describe('compiled workflow contracts', () => {
           implement: {
             activity: 'implement',
             with: {},
-            on: { done: { then: 'done' }, blocked: { then: 'await-human' } },
+            on: { done: { then: 'done', concludesWork: false }, blocked: { then: 'await-human' } },
           },
         },
       },
@@ -133,7 +141,7 @@ describe('compiled workflow contracts', () => {
           implement: {
             activity: 'implement',
             with: {},
-            on: { done: { then: 'done' }, blocked: { then: 'await-human' } },
+            on: { done: { then: 'done', concludesWork: false }, blocked: { then: 'await-human' } },
           },
         },
       },
@@ -175,7 +183,7 @@ describe('compiled workflow contracts', () => {
           'complete-issue': {
             activity: 'implement',
             with: {},
-            on: { done: { then: 'done' }, blocked: { then: 'await-human' } },
+            on: { done: { then: 'done', concludesWork: false }, blocked: { then: 'await-human' } },
           },
         },
       },
@@ -268,7 +276,10 @@ describe('compiled workflow signal contracts', () => {
             [reserved]: {
               activity: 'implement',
               with: {},
-              on: { done: { then: 'done' }, blocked: { then: 'await-human' } },
+              on: {
+                done: { then: 'done', concludesWork: false },
+                blocked: { then: 'await-human' },
+              },
             },
           },
         },

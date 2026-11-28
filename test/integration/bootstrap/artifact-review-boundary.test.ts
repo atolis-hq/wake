@@ -45,7 +45,7 @@ orchestration:
           activity: agent
           with: { prompt: implement }
           execution: { workspace: none }
-          on: { done: { then: done } }
+          on: { done: { then: done, concludesWork: false } }
       watches:
         - id: plan-review
           while: { stages: [refine], statuses: [waiting] }
@@ -58,7 +58,7 @@ orchestration:
           activity: agent
           with: { prompt: review }
           execution: { workspace: none }
-          on: { done: { then: done } }
+          on: { done: { then: done, concludesWork: false } }
 `,
     );
     const root = await createCompositionRoot(wakeRoot);

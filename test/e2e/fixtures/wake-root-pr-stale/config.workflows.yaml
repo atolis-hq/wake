@@ -9,5 +9,5 @@ default:
       activity: pr.merge
       with: { target: primary, method: squash, requireChecks: true }
       on:
-        done: { then: done }
+        done: { then: done, concludesWork: false }
         blocked: { then: await-human }

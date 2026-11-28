@@ -35,7 +35,7 @@ it('recovers a real Claude auth failure without routing a workflow outcome or co
           activity: 'agent',
           with: { prompt: 'auth-error' },
           on: {
-            done: { then: 'done' },
+            done: { then: 'done', concludesWork: false },
             blocked: { then: 'await-human' },
             failed: { retry: { max: 3 }, then: 'await-human' },
           },

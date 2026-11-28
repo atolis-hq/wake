@@ -218,7 +218,7 @@ function startingVisibilityConfig(wakeRoot: string, enteredMarker: string, relea
               activity: agentActivityDefinition.name,
               with: { prompt: 'Finish the prepared workspace.' },
               execution: { workspace: 'branch' },
-              on: { done: { then: 'done' } },
+              on: { done: { then: 'done', concludesWork: false } },
             },
           },
         },

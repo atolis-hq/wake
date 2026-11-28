@@ -163,7 +163,7 @@ defineScenario(
                     activity: agentActivityDefinition.name,
                     with: { prompt: 'go again' },
                     execution: { workspace: 'read-only' },
-                    on: { done: { then: 'done' } },
+                    on: { done: { then: 'done', concludesWork: false } },
                     requiresApproval: false,
                   },
                 },

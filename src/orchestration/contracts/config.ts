@@ -10,6 +10,7 @@ import {
 
 import {
   ActivityEventType,
+  ActivityOutcomeKind,
   PullRequestCheckState,
   PullRequestDenialCode,
   PullRequestMergeability,
@@ -27,6 +28,13 @@ export interface ActivityExecutionConfig {
 }
 
 const identifier = z.string().trim().min(1);
+const hasCompletionDecision = (route: {
+  then?: string | undefined;
+  concludesWork?: boolean | undefined;
+}) => route.then !== ActivityOutcomeKind.Done || route.concludesWork !== undefined;
+const completionDecisionError = {
+  message: 'then: done requires explicit concludesWork: true or false',
+};
 const bound = z.object({ max: z.number().int().positive() }).strict();
 const approvalAuthorityKind = z.enum([
   ApprovalAuthorityKind.Human,
@@ -52,46 +60,54 @@ const watchGateConfigSchema = z.union([
   z
     .object({
       watch: identifier,
-      onReject: z.object({ then: identifier }).strict().optional(),
-    })
-    .strict(),
-]);
-const resourceTransitionConfigSchema = z.union([
-  z
-    .object({
-      events: z.tuple([z.literal(ActivityEventType.PrStateChanged)]),
-      where: z.object({ mergeability: z.literal(PullRequestMergeability.Conflicting) }).strict(),
-      then: identifier,
-      retry: z.object({ max: z.number().int().min(1).max(2) }).strict(),
-    })
-    .strict(),
-  z
-    .object({
-      events: z.tuple([z.literal(ActivityEventType.PrReviewAccepted)]),
-      then: identifier.optional(),
-      concludesWork: z.boolean().optional(),
-    })
-    .strict(),
-  z
-    .object({
-      events: z.tuple([z.literal(ActivityEventType.PrStateChanged)]),
-      where: z.object({ state: z.literal(PullRequestState.Merged) }).strict(),
-      then: identifier.optional(),
-      concludesWork: z.boolean().optional(),
-    })
-    .strict(),
-  z
-    .object({
-      events: z.tuple([z.literal(ActivityEventType.PrChecksChanged)]),
-      where: z.object({ checks: z.literal(PullRequestCheckState.Failing) }).strict(),
-      retry: z
-        .object({ max: z.number().int().min(1).max(2) })
+      onReject: z
+        .object({ then: identifier, concludesWork: z.boolean().optional() })
         .strict()
+        .refine(hasCompletionDecision, completionDecisionError)
         .optional(),
-      then: identifier.optional(),
     })
     .strict(),
 ]);
+const resourceTransitionConfigSchema = z
+  .union([
+    z
+      .object({
+        events: z.tuple([z.literal(ActivityEventType.PrStateChanged)]),
+        where: z.object({ mergeability: z.literal(PullRequestMergeability.Conflicting) }).strict(),
+        then: identifier,
+        concludesWork: z.boolean().optional(),
+        retry: z.object({ max: z.number().int().min(1).max(2) }).strict(),
+      })
+      .strict(),
+    z
+      .object({
+        events: z.tuple([z.literal(ActivityEventType.PrReviewAccepted)]),
+        then: identifier.optional(),
+        concludesWork: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        events: z.tuple([z.literal(ActivityEventType.PrStateChanged)]),
+        where: z.object({ state: z.literal(PullRequestState.Merged) }).strict(),
+        then: identifier.optional(),
+        concludesWork: z.boolean().optional(),
+      })
+      .strict(),
+    z
+      .object({
+        events: z.tuple([z.literal(ActivityEventType.PrChecksChanged)]),
+        where: z.object({ checks: z.literal(PullRequestCheckState.Failing) }).strict(),
+        retry: z
+          .object({ max: z.number().int().min(1).max(2) })
+          .strict()
+          .optional(),
+        then: identifier.optional(),
+        concludesWork: z.boolean().optional(),
+      })
+      .strict(),
+  ])
+  .refine(hasCompletionDecision, completionDecisionError);
 const commandName = z.string().regex(/^\/[a-z][a-z0-9-]*$/);
 
 export const surfaceCapabilitySchema = z.enum([
@@ -163,7 +179,8 @@ export const outcomeRouteConfigSchema = z
     watchGates: z.array(watchGateConfigSchema).optional(),
     resourceTransitions: z.array(resourceTransitionConfigSchema).min(1).optional(),
   })
-  .strict();
+  .strict()
+  .refine(hasCompletionDecision, completionDecisionError);
 
 export const stageConfigSchema = z
   .object({
@@ -181,6 +198,7 @@ export const stageConfigSchema = z
     on: z
       .record(identifier, outcomeRouteConfigSchema)
       .refine((value) => Object.keys(value).length > 0),
+    intentionallyUnroutedOutcomes: z.array(identifier).readonly().optional(),
     requiresApproval: z.boolean().optional(),
   })
   .strict();

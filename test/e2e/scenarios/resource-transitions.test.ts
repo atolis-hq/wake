@@ -76,7 +76,13 @@ it('uses the earliest matching primary-PR fact before a later watch verdict', as
     checks: 'passing',
   });
   world.configureWorkflow('review', {
-    stages: { review: { activity: 'implement', with: {}, on: { done: { then: 'done' } } } },
+    stages: {
+      review: {
+        activity: 'implement',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
+    },
   });
   world.configureWorkflow('main', {
     stages: {
@@ -86,6 +92,7 @@ it('uses the earliest matching primary-PR fact before a later watch verdict', as
         on: {
           done: {
             then: 'done',
+            concludesWork: false,
             watchGates: ['review'],
             resourceTransitions: [
               { events: ['pr.state-changed'], where: { state: 'merged' }, then: 'after-merge' },
@@ -93,7 +100,11 @@ it('uses the earliest matching primary-PR fact before a later watch verdict', as
           },
         },
       },
-      'after-merge': { activity: 'after-merge', with: {}, on: { done: { then: 'done' } } },
+      'after-merge': {
+        activity: 'after-merge',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
     },
     watches: [
       {
@@ -186,13 +197,18 @@ it('resolves a resource transition when the work item holds a second, non-matchi
         on: {
           done: {
             then: 'done',
+            concludesWork: false,
             resourceTransitions: [
               { events: ['pr.state-changed'], where: { state: 'merged' }, then: 'after-merge' },
             ],
           },
         },
       },
-      'after-merge': { activity: 'after-merge', with: {}, on: { done: { then: 'done' } } },
+      'after-merge': {
+        activity: 'after-merge',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
     },
   });
   const started = await world.startWorkflow({ workItemId: work.workItemId, workflowName: 'main' });
@@ -275,7 +291,7 @@ it('waits after auto-merge delivery confirmation until the primary PR merges', a
       'complete-issue': {
         activity: 'complete-issue',
         with: {},
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
         requiresApproval: false,
       },
     },

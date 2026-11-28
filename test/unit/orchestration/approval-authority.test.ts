@@ -55,7 +55,7 @@ function workflowConfig(from: readonly unknown[], watches: readonly unknown[] = 
       implement: {
         activity: 'implement',
         with: {},
-        on: { done: { then: 'done', await: { signal: 'approval', from } } },
+        on: { done: { then: 'done', concludesWork: false, await: { signal: 'approval', from } } },
       },
     },
   };

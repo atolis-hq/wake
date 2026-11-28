@@ -25,7 +25,7 @@ it('records one execution failure and blocks its pending activation', async () =
       implement: {
         activity: 'agent',
         with: {},
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
         requiresApproval: false,
       },
     },
@@ -82,7 +82,7 @@ it('converts an ambiguity block into a retryable execution failure after an oper
       implement: {
         activity: 'agent',
         with: {},
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
         requiresApproval: false,
       },
     },
@@ -134,7 +134,7 @@ it('still converts a legacy run-ambiguous-after-N-attempts block into a retryabl
       implement: {
         activity: 'agent',
         with: {},
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
         requiresApproval: false,
       },
     },
@@ -177,7 +177,7 @@ async function recoveryBlockWorld() {
       implement: {
         activity: 'agent',
         with: {},
-        on: { done: { then: 'done' } },
+        on: { done: { then: 'done', concludesWork: false } },
         requiresApproval: false,
       },
     },

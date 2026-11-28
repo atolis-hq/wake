@@ -2093,14 +2093,20 @@ async function waitingWatchGate() {
   world.registerActivity(testActivity('parent-work'));
   world.registerActivity(testActivity('pr-review'));
   world.configureWorkflow('pr-review', {
-    stages: { review: { activity: 'pr-review', with: {}, on: { done: { then: 'done' } } } },
+    stages: {
+      review: {
+        activity: 'pr-review',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
+    },
   });
   world.configureWorkflow('parent', {
     stages: {
       work: {
         activity: 'parent-work',
         with: {},
-        on: { done: { then: 'done', watchGates: ['pr-review'] } },
+        on: { done: { then: 'done', concludesWork: false, watchGates: ['pr-review'] } },
       },
     },
     watches: [
@@ -2167,7 +2173,7 @@ async function blockedIssueWorkflow(
   });
   world.configureWorkflow('blocked-issue-reply', {
     stages: {
-      refine: { activity: 'agent', with: {}, on: { done: { then: 'done' } } },
+      refine: { activity: 'agent', with: {}, on: { done: { then: 'done', concludesWork: false } } },
     },
   });
   const work = await world.createWork({ objective: 'resume blocked agent work' });
@@ -2213,7 +2219,13 @@ async function waitingIssueWorkflow(kind = 'issue') {
       review: {
         activity: 'agent',
         with: {},
-        on: { done: { then: 'done', await: { signal: 'approved', from: ['human'] } } },
+        on: {
+          done: {
+            then: 'done',
+            concludesWork: false,
+            await: { signal: 'approved', from: ['human'] },
+          },
+        },
       },
     },
   });

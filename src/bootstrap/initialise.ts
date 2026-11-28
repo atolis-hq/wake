@@ -112,7 +112,7 @@ workflows:
           rejected: { then: await-human }
           blocked: { then: await-human }
           failed: { then: await-human }
-          done: { then: done }
+          done: { then: done, concludesWork: false }
   approval:
     entry: refine
     stages:
@@ -137,7 +137,7 @@ workflows:
           rejected: { then: await-human }
           blocked: { then: await-human }
           failed: { then: await-human }
-          done: { then: done }`;
+          done: { then: done, concludesWork: false }`;
 
 // Frontmatter is limited to model/maxTurns/allowedTools/extraArgs (see
 // execution/infrastructure/prompt-templates.ts). The scaffold bodies use

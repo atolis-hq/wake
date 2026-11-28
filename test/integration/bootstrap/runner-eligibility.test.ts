@@ -32,7 +32,7 @@ it('leaves exhausted fresh work unstarted so another pool can use the only open-
     with: { prompt: 'complete work' },
     execution: { workspace: 'none', runnerPool: pool },
     requiresApproval: false,
-    on: { done: { then: 'done' } },
+    on: { done: { then: 'done', concludesWork: false } },
   });
   try {
     const root = await createCompositionRoot(home, {

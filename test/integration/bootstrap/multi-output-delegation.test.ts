@@ -83,7 +83,7 @@ it('publishes two child-owned PRs with independent provenance, exact review head
     with: { prompt: 'Do the assignment' },
     execution: { workspace: mode },
     requiresApproval: false,
-    on: { done: { then: next } },
+    on: { done: { then: next, ...(next === 'done' ? { concludesWork: false } : {}) } },
   });
   const runner = new ScriptedDelegationRunner();
   const journal = new InMemoryEventJournal({ now: () => new Date() });
@@ -151,10 +151,10 @@ it('publishes two child-owned PRs with independent provenance, exact review head
                 },
                 requiresApproval: false,
                 on: {
-                  done: { then: 'done' },
-                  integrated: { then: 'done' },
-                  blocked: { then: 'done' },
-                  failed: { then: 'done' },
+                  done: { then: 'done', concludesWork: false },
+                  integrated: { then: 'done', concludesWork: false },
+                  blocked: { then: 'done', concludesWork: false },
+                  failed: { then: 'done', concludesWork: false },
                 },
               },
             },

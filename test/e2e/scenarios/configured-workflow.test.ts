@@ -53,7 +53,7 @@ describe(`${scenario.id} configured workflow`, () => {
               implement: {
                 activity: 'implement',
                 with: { prompt: 'implement' },
-                on: { done: { then: 'done' } },
+                on: { done: { then: 'done', concludesWork: false } },
                 requiresApproval: false,
               },
             },

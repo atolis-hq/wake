@@ -263,6 +263,7 @@ workflows:
         on:
           done:
             then: done
+            concludesWork: false
             await:
               signal: approved
               from: [human]
@@ -279,6 +280,7 @@ workflows:
         on:
           done:
             then: done
+            concludesWork: false
             await:
               signal: approved
               from: [human, auto]
@@ -577,6 +579,7 @@ Each `stages.<name>` has these fields:
 | `execution.workspace` | `none`, `read-only`, or `branch`; optional | Workspace mode for this Activation. |
 | `execution.runnerPool` | non-empty string; optional | Runner-pool hint for agent execution. |
 | `on` | non-empty mapping; required | Outcome name to route definition. |
+| `intentionallyUnroutedOutcomes` | list of outcome names; optional | Acknowledges specific declared outcomes with no route on this stage. Unknown or already-routed names are rejected. Runtime behavior is unchanged. |
 | `requiresApproval` | boolean; optional | Declares that stage completion requires orchestration approval policy. |
 
 For the built-in deterministic `pr.approve` and `pr.merge` Activities—their
@@ -592,9 +595,9 @@ Every `on.<outcome>` route requires `then`, a non-empty target stage name or
 | `repeat` | `{ max: positive integer }` | Bounds repetitions of this route. |
 | `retry` | `{ max: positive integer }` | Bounds retries for this route. |
 | `await` | `{ signal, from }` | Pauses on a named signal accepted from one or more authorities. `from` entries are `human`, `auto`, or `{ kind: watch, id }`. |
-| `concludesWork` | boolean | Only valid with `then: done`. When the primary workflow instance completes through this route, the WorkItem is also closed. Ignored on non-primary instances. |
-| `watchGates` | list | Requires named watch verdicts. An entry is either a watch id or `{ watch, onReject?: { then } }`. |
-| `resourceTransitions` | list | `on.done` only. Each entry is one of `pr.review-accepted`, merged `pr.state-changed`, or failing `pr.checks-changed`; optional `then` inherits the route target. `pr.review-accepted` and merged `pr.state-changed` entries may declare `concludesWork: true` (only with `then: done`) to close the WorkItem when they complete the primary instance; an entry that inherits `then: done` from a `concludesWork` route does so too. While the route waits, matching facts are reacted to as observed; `orchestration.signal-wait-started` also performs durable-fact catch-up for eligible facts predating that wait. The subject is the WorkItem's correlated primary resource, and a missing or ambiguous subject fails closed. |
+| `concludesWork` | boolean | Required with `then: done`; accepts explicit `true` or `false`. Only valid on completion routes. When `true`, completing the primary workflow instance through this route also closes the WorkItem. Ignored on non-primary instances. |
+| `watchGates` | list | Requires named watch verdicts. An entry is either a watch id or `{ watch, onReject?: { then, concludesWork? } }`. |
+| `resourceTransitions` | list | `on.done` only. Each entry is one of `pr.review-accepted`, merged `pr.state-changed`, or failing `pr.checks-changed`; optional `then` inherits the route target. Entries must declare `concludesWork: true` or `false` when explicitly targeting `done`; they use `true` (only with `then: done`) to close the WorkItem when they complete the primary instance; an entry that inherits `then: done` from a `concludesWork` route does so too. While the route waits, matching facts are reacted to as observed; `orchestration.signal-wait-started` also performs durable-fact catch-up for eligible facts predating that wait. The subject is the WorkItem's correlated primary resource, and a missing or ambiguous subject fails closed. |
 
 Each `commands./name` entry requires `activity` and a non-empty
 `allowedActors` list containing `human`, `auto`, or `watch`; it may also carry
@@ -1007,3 +1010,22 @@ Use `wake sandbox setup` to start `agy` interactively. Credentials are file-back
 under `~/.gemini/antigravity-cli`, persisted by the sandbox home. Docker OAuth
 callback/paste-code behavior remains unverified. The root-owned image binary
 prevents background replacement; there is no verified CLI auto-update disable flag.
+
+### Migrating existing workflow completion and outcome routing
+
+Every route targeting `done` now requires an explicit `concludesWork: true` or
+`concludesWork: false`, including watch gate `onReject` routes and resource
+transitions with their own `then: done`. Add `false` to preserve the previous
+behavior of an omitted flag: the WorkItem remains open. Choose `true` only when
+completion should close the WorkItem under the existing primary-instance policy.
+Resource transitions omitting `then` inherit the parent completion decision.
+
+`wake doctor` reports each applicable declared Activity outcome without a route as an error.
+The built-in `pr.approve` and `pr.merge` activities can return `integrated` only
+with a parent delivery `scope`; unscoped stages do not need an `integrated`
+route or opt-out. Scoped stages must route or explicitly opt out of it.
+Add an explicit route, such as `blocked: { then: await-human }`, or set the
+stage's `intentionallyUnroutedOutcomes: [blocked]` to acknowledge that specific
+omission. Entries must be declared by that stage's Activity and must not already
+have a route. This opt-out only suppresses authoring diagnostics: receiving that
+outcome still blocks the workflow through the existing fail-closed behavior.

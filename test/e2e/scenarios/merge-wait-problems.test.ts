@@ -78,6 +78,7 @@ defineScenario(
                               events: ['pr.state-changed'],
                               where: { state: 'merged' },
                               then: 'done',
+                              concludesWork: false,
                             },
                           ],
                         },

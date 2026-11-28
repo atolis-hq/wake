@@ -32,7 +32,9 @@ it('E2E-AGENT-PUBLICATION-001 waits for the approval decision before publishing 
     },
   });
   world.configureWorkflow('default', {
-    stages: { refine: { activity: 'agent', with: {}, on: { done: { then: 'done' } } } },
+    stages: {
+      refine: { activity: 'agent', with: {}, on: { done: { then: 'done', concludesWork: false } } },
+    },
   });
   const work = await world.createWork({ objective: 'publish after approval wait' });
   const resource = await world.discoverResource({
@@ -90,7 +92,13 @@ it('E2E-AGENT-PUBLICATION-002 publishes a transport failure after it is resolved
     },
   });
   world.configureWorkflow('default', {
-    stages: { implement: { activity: 'agent', with: {}, on: { done: { then: 'done' } } } },
+    stages: {
+      implement: {
+        activity: 'agent',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
+    },
   });
   const work = await world.createWork({ objective: 'publish a resolved transport failure' });
   const resource = await world.discoverResource({
@@ -157,7 +165,13 @@ it.each(['idle-timeout', 'timeout'] as const)(
       },
     });
     world.configureWorkflow('default', {
-      stages: { implement: { activity: 'agent', with: {}, on: { done: { then: 'done' } } } },
+      stages: {
+        implement: {
+          activity: 'agent',
+          with: {},
+          on: { done: { then: 'done', concludesWork: false } },
+        },
+      },
     });
     const work = await world.createWork({ objective: 'publish a resolved transport failure' });
     const resource = await world.discoverResource({

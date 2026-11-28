@@ -509,7 +509,11 @@ async function createWorld() {
         workflows: {
           default: {
             stages: {
-              implement: { activity: 'implement', with: {}, on: { done: { then: 'done' } } },
+              implement: {
+                activity: 'implement',
+                with: {},
+                on: { done: { then: 'done', concludesWork: false } },
+              },
             },
           },
         },
@@ -565,7 +569,11 @@ async function createRetryWorld() {
         workflows: {
           default: {
             stages: {
-              implement: { activity: 'implement', with: {}, on: { done: { then: 'done' } } },
+              implement: {
+                activity: 'implement',
+                with: {},
+                on: { done: { then: 'done', concludesWork: false } },
+              },
             },
           },
         },
@@ -631,7 +639,11 @@ async function createAmbiguousRunWorld(suffix: string) {
         workflows: {
           default: {
             stages: {
-              implement: { activity: 'external-run', with: {}, on: { done: { then: 'done' } } },
+              implement: {
+                activity: 'external-run',
+                with: {},
+                on: { done: { then: 'done', concludesWork: false } },
+              },
             },
           },
         },

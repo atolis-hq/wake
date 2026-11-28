@@ -323,10 +323,10 @@ async function waitingWatchGate(childOutcome: 'done' | 'rejected' | 'blocked' | 
         activity: 'pr-review',
         with: {},
         on: {
-          done: { then: 'done' },
-          rejected: { then: 'done' },
-          blocked: { then: 'done' },
-          failed: { then: 'done' },
+          done: { then: 'done', concludesWork: false },
+          rejected: { then: 'done', concludesWork: false },
+          blocked: { then: 'done', concludesWork: false },
+          failed: { then: 'done', concludesWork: false },
         },
         requiresApproval: false,
       },
@@ -337,7 +337,7 @@ async function waitingWatchGate(childOutcome: 'done' | 'rejected' | 'blocked' | 
       work: {
         activity: 'parent-work',
         with: {},
-        on: { done: { then: 'done', watchGates: ['pr-review'] } },
+        on: { done: { then: 'done', concludesWork: false, watchGates: ['pr-review'] } },
       },
     },
     watches: [

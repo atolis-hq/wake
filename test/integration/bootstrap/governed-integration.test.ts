@@ -145,7 +145,7 @@ it('integrates two squash-merged stacks through scoped parent merges, agent main
       with: { prompt },
       execution: { workspace },
       requiresApproval: false,
-      on: { done: { then: next } },
+      on: { done: { then: next, ...(next === 'done' ? { concludesWork: false } : {}) } },
     });
     const mergeEvents: string[] = [];
     const plannedMovementTargets: string[] = [];
@@ -259,7 +259,7 @@ it('integrates two squash-merged stacks through scoped parent merges, agent main
                     requiresApproval: false,
                     on: {
                       done: { then: 'integrate', repeat: { max: 8 } },
-                      integrated: { then: 'done' },
+                      integrated: { then: 'done', concludesWork: false },
                       blocked: { then: 'maintain', repeat: { max: 4 } },
                     },
                   },

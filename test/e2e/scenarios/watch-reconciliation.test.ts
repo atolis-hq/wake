@@ -22,7 +22,7 @@ defineScenario(
         review: {
           activity: 'review-work',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
@@ -80,7 +80,7 @@ defineScenario(
         review: {
           activity: 'review-work',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },

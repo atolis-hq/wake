@@ -13,7 +13,9 @@ export function assertConcludesWorkRoute(
   route: { readonly then: string; readonly concludesWork?: boolean | undefined },
   routeId: string,
 ): void {
-  if (route.concludesWork === true && route.then !== ActivityOutcomeKind.Done)
+  if (route.then === ActivityOutcomeKind.Done && route.concludesWork === undefined)
+    throw new Error(`Route ${routeId} then: done requires explicit concludesWork: true or false`);
+  if (route.concludesWork !== undefined && route.then !== ActivityOutcomeKind.Done)
     throw new Error(`Route ${routeId} concludesWork is only valid with then: done`);
 }
 

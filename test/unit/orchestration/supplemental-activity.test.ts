@@ -61,7 +61,7 @@ async function fixture(actor: 'operator' | 'agent' = 'operator') {
           activity: 'implement',
           with: { prompt: 'implement' },
           on: {
-            done: { then: 'done' },
+            done: { then: 'done', concludesWork: false },
             blocked: { then: 'await-human' },
           },
         },

@@ -68,7 +68,10 @@ async function fixture() {
               requiresApproval: false,
               with: { prompt: 'Write selected shared context' },
               execution: { workspace: 'none' },
-              on: { done: { then: 'done' }, failed: { then: 'done' } },
+              on: {
+                done: { then: 'done', concludesWork: false },
+                failed: { then: 'done', concludesWork: false },
+              },
             },
           },
         },

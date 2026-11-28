@@ -5,6 +5,7 @@ import type {
   ResourceTransitionConfig,
   WorkflowDefinitionConfig,
 } from '../contracts/config.js';
+import { assertConcludesWorkRoute } from './transition-target.js';
 
 export function compileResourceTransitions(
   entries: readonly ResourceTransitionConfig[],
@@ -42,10 +43,12 @@ function entryConcludesWork(
   then: string,
   routeConcludesWork: boolean,
 ): boolean {
-  const declared = 'concludesWork' in entry && entry.concludesWork === true;
-  if (declared && then !== ActivityOutcomeKind.Done)
-    throw new Error('resourceTransitions concludesWork is only valid with then: done');
-  return declared || (entry.then === undefined && routeConcludesWork);
+  const decision =
+    entry.then === undefined && then === ActivityOutcomeKind.Done
+      ? entry.concludesWork === true || routeConcludesWork
+      : entry.concludesWork;
+  assertConcludesWorkRoute({ then, concludesWork: decision }, 'resourceTransitions');
+  return decision === true;
 }
 
 interface ResourceTransitionCompilerContext {

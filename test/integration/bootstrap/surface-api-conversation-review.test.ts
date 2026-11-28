@@ -32,11 +32,15 @@ async function fixture() {
         activity: 'agent',
         with: {},
         on: {
-          done: { then: 'done', await: { signal: 'approved', from: ['human'] } },
+          done: {
+            then: 'done',
+            concludesWork: false,
+            await: { signal: 'approved', from: ['human'] },
+          },
           blocked: { then: 'revise' },
         },
       },
-      revise: { activity: 'agent', with: {}, on: { done: { then: 'done' } } },
+      revise: { activity: 'agent', with: {}, on: { done: { then: 'done', concludesWork: false } } },
     },
   });
   const work = await world.createWork({

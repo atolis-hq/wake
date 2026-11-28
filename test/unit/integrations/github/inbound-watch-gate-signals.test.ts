@@ -129,14 +129,20 @@ async function waitingWatchGate() {
   world.registerActivity(activity('parent-work'));
   world.registerActivity(activity('pr-review'));
   world.configureWorkflow('pr-review', {
-    stages: { review: { activity: 'pr-review', with: {}, on: { done: { then: 'done' } } } },
+    stages: {
+      review: {
+        activity: 'pr-review',
+        with: {},
+        on: { done: { then: 'done', concludesWork: false } },
+      },
+    },
   });
   world.configureWorkflow('parent', {
     stages: {
       work: {
         activity: 'parent-work',
         with: {},
-        on: { done: { then: 'done', watchGates: ['pr-review'] } },
+        on: { done: { then: 'done', concludesWork: false, watchGates: ['pr-review'] } },
       },
     },
     watches: [

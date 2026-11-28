@@ -56,7 +56,7 @@ it.each([
                     activity: 'agent',
                     requiresApproval: false,
                     with: { prompt: 'Inspect' },
-                    on: { done: { then: 'done' } },
+                    on: { done: { then: 'done', concludesWork: false } },
                   },
                 },
               },
@@ -125,7 +125,7 @@ it.each([
         expect.stringContaining('Processor health unavailable'),
       );
       expect(JSON.parse(doctor.stdout)).toMatchObject({ journal: 'ok', checkpoints: 'ok' });
-      expect(JSON.parse(doctor.stdout).notices).toContain(
+      expect(JSON.parse(doctor.stdout).failures).toContain(
         'Workflow "inspect" stage "start": declared outcome "blocked" has no route.',
       );
       expect(JSON.parse(doctor.stdout).failures).toContainEqual(

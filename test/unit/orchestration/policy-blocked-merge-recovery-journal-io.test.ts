@@ -49,7 +49,7 @@ it('merge recovery folds the journal once across repeated passes', async () => {
         implement: {
           activity: 'implement',
           with: {},
-          on: { done: { then: 'done' } },
+          on: { done: { then: 'done', concludesWork: false } },
           requiresApproval: false,
         },
       },
