@@ -151,13 +151,19 @@ function messageFor(event: Record<string, unknown>): string | undefined {
   return item?.type === 'agent_message' && typeof item.text === 'string' ? item.text : undefined;
 }
 
+// Codex's `input_tokens` already includes cached tokens, while Wake sums every
+// counter; report the uncached remainder so cache reads are not counted twice.
+// `reasoning_output_tokens` is assumed (unverified) to be part of
+// `output_tokens`, so it is not a separate counter.
 function usageFor(event: Record<string, unknown>): CodexUsage | undefined {
   const usage = event.type === 'turn.completed' ? asRecord(event.usage) : undefined;
-  const input = usage === undefined ? undefined : numeric(usage.input_tokens);
-  const output = usage === undefined ? undefined : numeric(usage.output_tokens);
-  if (usage === undefined || input === undefined || output === undefined) return undefined;
-  const cacheRead = numeric(asRecord(usage.input_tokens_details)?.cached_tokens);
-  const cacheWrite = numeric(asRecord(usage.input_tokens_details)?.cache_creation_tokens);
+  const total = numeric(usage?.input_tokens);
+  const output = numeric(usage?.output_tokens);
+  if (usage === undefined || total === undefined || output === undefined) return undefined;
+  const cacheRead = numeric(usage.cached_input_tokens);
+  const cacheWrite = numeric(usage.cache_write_input_tokens);
+  const input = total - (cacheRead ?? 0) - (cacheWrite ?? 0);
+  if (input < 0) return undefined;
   return {
     input,
     output,
