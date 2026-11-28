@@ -334,8 +334,9 @@ and do not change `RunnerPaused`/`resumeAt`. Readers receive credential homes
 resolved in Bootstrap, never refresh tokens, and report a closed
 `RunnerUsageUnavailableReason` rather than zero. Local-file outcomes are not cached;
 provider calls use a 15 s timeout and a per-credential (hash-keyed) back-off on 429
-honouring `Retry-After`. Cursor and Copilot credential layouts are unverified and
-degrade to `unsupported`.
+honouring `Retry-After`; forced refresh keeps a 30 s minimum gap. Cursor and Copilot
+credential layouts are unprobed, so their readers are disabled by default
+(`includeUnverified`) and report `unsupported` without any request.
 
 ## Task 27B synchronization (2026-08-02)
 

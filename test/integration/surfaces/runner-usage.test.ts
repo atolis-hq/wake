@@ -13,6 +13,7 @@ import {
 const SECRET = 'integration-secret-token';
 const cleanups: string[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   for (const dir of cleanups.splice(0)) await rm(dir, { recursive: true, force: true });
@@ -61,10 +62,16 @@ describe('runner usage API', () => {
     expect(text).toContain('"reason":"unsupported"');
     await dispatcher.dispatch('GET', '/api/v1/runners/usage', undefined);
     expect(fetchFake).toHaveBeenCalledTimes(1);
-    const refreshed = await dispatcher.dispatch('POST', '/api/v1/runners/usage/commands/refresh', {
-      idempotencyKey: 'k',
-    });
-    expect(refreshed?.status).toBe(200);
+    const refresh = () =>
+      dispatcher.dispatch('POST', '/api/v1/runners/usage/commands/refresh', {
+        idempotencyKey: 'k',
+      });
+    expect((await refresh())?.status).toBe(200);
+    // Forced refreshes inside the minimum gap are answered from the last reading.
+    expect(fetchFake).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 31_000);
+    expect((await refresh())?.status).toBe(200);
     expect(fetchFake).toHaveBeenCalledTimes(2);
   });
 

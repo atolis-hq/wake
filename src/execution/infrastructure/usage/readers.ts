@@ -1,5 +1,7 @@
 import type { RunnerUsageReader } from '../../contracts/runner-usage.js';
 import { AntigravityConnectionId } from '../connections/antigravity.js';
+import { CopilotConnectionId } from '../connections/copilot.js';
+import { CursorConnectionId } from '../connections/cursor.js';
 import { createClaudeUsageReader } from './claude.js';
 import { createCodexUsageReader } from './codex.js';
 import { Reason, type UsageReaderOptions } from './common.js';
@@ -23,14 +25,20 @@ function createAntigravityUsageReader(): RunnerUsageReader {
   };
 }
 
+function createUnverifiedUsageReader(connectionId: string): RunnerUsageReader {
+  // Credential layout and response shape are unprobed; send no token until they are.
+  return { connectionId, read: () => Promise.resolve(unavailable(Reason.Unsupported)) };
+}
+
 export function createRunnerUsageReaders(
-  options: UsageReaderOptions,
+  options: UsageReaderOptions & { readonly includeUnverified?: boolean },
 ): readonly RunnerUsageReader[] {
+  const verified = options.includeUnverified === true;
   return [
     createClaudeUsageReader(options),
     createCodexUsageReader(options),
-    createCursorUsageReader(options),
-    createCopilotUsageReader(options),
+    verified ? createCursorUsageReader(options) : createUnverifiedUsageReader(CursorConnectionId),
+    verified ? createCopilotUsageReader(options) : createUnverifiedUsageReader(CopilotConnectionId),
     createAntigravityUsageReader(),
   ];
 }

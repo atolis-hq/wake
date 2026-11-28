@@ -9,6 +9,7 @@ import { unavailable } from './gateway.js';
 
 export const runnerUsageTtlMs = 10 * 60_000;
 const rejectedTtlMs = 60_000;
+const minRefreshGapMs = 30_000;
 
 /**
  * Live, in-memory readings. Reads are lazy: a fresh cache entry makes no provider
@@ -19,7 +20,7 @@ export function createRunnerUsageService(options: {
   readonly now?: () => number;
   readonly ttlMs?: number;
 }): RunnerUsageService {
-  const now = options.now ?? Date.now;
+  const now = options.now ?? (() => Date.now());
   const ttl = options.ttlMs ?? runnerUsageTtlMs;
   const cache = new Map<string, { readonly at: number; readonly report: RunnerUsageReport }>();
   const inflight = new Map<string, Promise<RunnerUsageReport>>();
@@ -42,7 +43,10 @@ export function createRunnerUsageService(options: {
 
   function load(reader: RunnerUsageReader, force: boolean): Promise<RunnerUsageReport> {
     const cached = cache.get(reader.connectionId);
-    if (cached && !force && now() - cached.at < ttlFor(cached.report))
+    const age = cached ? now() - cached.at : Infinity;
+    // A forced refresh still honours a short minimum gap so a loop cannot hammer providers.
+    const ttlLeft = cached ? ttlFor(cached.report) : 0;
+    if (cached && ttlLeft > 0 && age < (force ? Math.min(minRefreshGapMs, ttlLeft) : ttlLeft))
       return Promise.resolve(cached.report);
     const running = inflight.get(reader.connectionId);
     if (running) return running;

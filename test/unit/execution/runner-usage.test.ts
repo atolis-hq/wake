@@ -45,12 +45,14 @@ function service(
   environment: NodeJS.ProcessEnv,
   fetchImplementation: typeof fetch,
   now = () => 1_000_000,
+  includeUnverified = false,
 ) {
   return createRunnerUsageService({
     now,
     readers: createRunnerUsageReaders({
       environment,
       homes: resolveCredentialHomes(environment),
+      includeUnverified,
       now,
       gateway: createUsageGateway({ fetch: fetchImplementation, now }),
     }),
@@ -194,10 +196,14 @@ describe('runner usage service', () => {
   it('serves the cache within the TTL and re-reads on refresh', async () => {
     const env = await connected();
     const fetchFake = vi.fn(async () => json(claudeFixture)) as unknown as typeof fetch;
-    const usage = service(env, fetchFake);
+    let now = 1_000_000;
+    const usage = service(env, fetchFake, () => now);
     await usage.list();
     await usage.list();
     expect(fetchFake).toHaveBeenCalledTimes(1);
+    await usage.refresh();
+    expect(fetchFake).toHaveBeenCalledTimes(1);
+    now += 31_000;
     await usage.refresh();
     expect(fetchFake).toHaveBeenCalledTimes(2);
   });
@@ -216,7 +222,8 @@ describe('runner usage service', () => {
     const blocked = await usage.refresh();
     expect(fetchFake).toHaveBeenCalledTimes(1);
     expect(byId(blocked, 'claude-cli')).toMatchObject({ reason: 'rate-limited' });
-    now += 2_000;
+    // Past both the back-off and the minimum refresh gap.
+    now += 31_000;
     await usage.refresh();
     expect(fetchFake).toHaveBeenCalledTimes(2);
   });
@@ -284,7 +291,7 @@ describe('runner usage service', () => {
       if (url.includes('copilot_internal')) return json({ copilot_plan: 'pro' });
       return json({ rate_limit: { primary_window: { used_percent: 1 } } });
     }) as unknown as typeof fetch;
-    const reports = await service(env, fetchFake).list();
+    const reports = await service(env, fetchFake, undefined, true).list();
     expect(seen).toHaveLength(3);
     for (const id of ['codex-cli', 'cursor-cli', 'copilot-cli'])
       expect(byId(reports, id)).toMatchObject({ state: RunnerUsageState.Available });

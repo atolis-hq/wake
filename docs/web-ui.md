@@ -206,9 +206,10 @@ from the same credential home as setup. They never refresh tokens. When no readi
 exists the row says why instead of showing zero: not connected, login expired
 (reconnect), login rejected (reconnect), provider rate-limiting (with the retry
 time), or not available (unsupported tool, an environment API key, Antigravity, or
-an unrecognised response). Cursor and Copilot read credential files whose layout is
-not yet verified against a real login, so a missing login there shows "not
-available" rather than "not connected". Usage is shown beside each connection under
+an unrecognised response). Cursor and Copilot readers exist but are disabled
+(`includeUnverified`): their credential layout and responses have not been probed
+against a real login, so they send no request and show "not available". A forced
+refresh within 30 seconds of the last reading is answered from that reading. Usage is shown beside each connection under
 Configuration only; the Health "Runner availability" tab does not show it. A
 window above 100 percent is shown as full. Readings are cached in memory for ten
 minutes, except that local-file outcomes (not connected, expired, not available)
