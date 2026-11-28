@@ -5,6 +5,7 @@ import {
 import { conversationCommand } from '../../../orchestration/index.js';
 import type { GitHubIssueCommentPayload } from '../contracts/payloads.js';
 import { issueCommentObservation } from './issue-source.js';
+import { pollFailure } from './poll-health.js';
 import { mergeBatches, reportPartialPollFailure, type PollBatch } from './poll-watermark.js';
 import { githubReviewObservation } from './review-source.js';
 import type { RepositoryPollContext } from './source-contracts.js';
@@ -42,7 +43,7 @@ export async function reviewCommentEventsFor(
           `pull-request review comments #${pullRequest.number}`,
           error,
         );
-        return { drafts: [], succeeded: false, complete: false };
+        return { drafts: [], succeeded: false, complete: false, failures: [pollFailure(error)] };
       }
     }),
   );
@@ -81,7 +82,7 @@ export async function reviewEventsFor(
           `pull-request reviews #${pullRequest.number}`,
           error,
         );
-        return { drafts: [], succeeded: false, complete: false };
+        return { drafts: [], succeeded: false, complete: false, failures: [pollFailure(error)] };
       }
     }),
   );
@@ -115,7 +116,7 @@ export async function issueCommentEventsFor(
         };
       } catch (error) {
         reportPartialPollFailure(context.repository, `issue comments #${issue.number}`, error);
-        return { drafts: [], succeeded: false, complete: false };
+        return { drafts: [], succeeded: false, complete: false, failures: [pollFailure(error)] };
       }
     }),
   );

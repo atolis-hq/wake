@@ -1,3 +1,4 @@
+import { GitHubPollQuery, pollFailure, type PollQueryResults } from './poll-health.js';
 import { timestampsValid, type PollBatch } from './poll-watermark.js';
 
 type Timestamped = { readonly updated_at: string };
@@ -18,16 +19,31 @@ export function pollCompletion(
     reviewComments: PollBatch;
     issueComments: PollBatch;
   },
-): Readonly<Record<string, boolean>> {
+): PollQueryResults {
   const prsRead = pullRequests.status === 'fulfilled';
-  const complete = (batch: PollBatch) => batch.complete && batch.succeeded;
+  const complete = (batch: PollBatch) => ({
+    complete: prsRead && batch.complete && batch.succeeded,
+    failures: batch.failures ?? [],
+  });
   return {
-    'poll:issues': topLevelComplete(issues, maximum),
-    'poll:pull-requests': topLevelComplete(pullRequests, maximum),
-    'poll:evidence': prsRead && complete(batches.pullRequests),
-    'poll:reviews': prsRead && complete(batches.reviews),
-    'poll:review-comments': prsRead && complete(batches.reviewComments),
-    'poll:issue-comments':
-      issues.status === 'fulfilled' && prsRead && complete(batches.issueComments),
+    [GitHubPollQuery.Issues]: {
+      complete: topLevelComplete(issues, maximum),
+      failures: 'reason' in issues ? [pollFailure(issues.reason)] : [],
+    },
+    [GitHubPollQuery.PullRequests]: {
+      complete: topLevelComplete(pullRequests, maximum),
+      failures: 'reason' in pullRequests ? [pollFailure(pullRequests.reason)] : [],
+    },
+    [GitHubPollQuery.Evidence]: complete(batches.pullRequests),
+    [GitHubPollQuery.Reviews]: complete(batches.reviews),
+    [GitHubPollQuery.ReviewComments]: complete(batches.reviewComments),
+    [GitHubPollQuery.IssueComments]: {
+      ...complete(batches.issueComments),
+      complete:
+        issues.status === 'fulfilled' &&
+        prsRead &&
+        batches.issueComments.complete &&
+        batches.issueComments.succeeded,
+    },
   };
 }

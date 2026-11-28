@@ -1,117 +1,113 @@
 import { createAdapterHealthTracker } from '../../application/adapter-health-tracker.js';
 import type { AdapterHealthCheck } from '../../contracts/provider.js';
-import { failureSummary } from './poll-watermark.js';
+import {
+  pollFailure,
+  pollFailureError,
+  type GitHubPollQuery,
+  type PollQueryResult,
+  type PollQueryResults,
+} from './poll-health.js';
 
-// 'poll'/'deliver' (not 'read'/'write') to avoid colliding with the unrelated
-// ProviderPermission (GitHub collaborator permission tier) closed vocabulary.
-export type GitHubHealthChannel = 'poll' | 'deliver' | 'webhook' | `poll:${string}`;
+export type GitHubHealthChannel = 'poll' | 'deliver' | 'webhook' | GitHubPollQuery;
 
 export interface GitHubAdapterHealthRegistry {
   recordSuccess(repository: string, channel: GitHubHealthChannel): void;
   recordFailure(repository: string, channel: GitHubHealthChannel, error: unknown): void;
-  recordPoll(repository: string, queries: Readonly<Record<string, boolean>>): void;
+  recordPoll(repository: string, queries: PollQueryResults): void;
   snapshotAll(): readonly AdapterHealthCheck[];
+}
+
+interface Entry {
+  readonly scope: string;
+  readonly channel: GitHubHealthChannel;
+  readonly tracker: ReturnType<typeof createAdapterHealthTracker>;
+  readonly recent: boolean[];
+  lastCompleteAt?: number;
+  failureDetail?: string | undefined;
 }
 
 export function createGitHubAdapterHealthRegistry(
   repositories: readonly { readonly owner: string; readonly repo: string }[],
+  now: () => number = Date.now,
 ): GitHubAdapterHealthRegistry {
-  const history = new Map<string, { recent: boolean[]; lastCompleteAt?: number }>();
-  const trackers = new Map<
-    string,
-    {
-      scope: string;
-      channel: GitHubHealthChannel;
-      tracker: ReturnType<typeof createAdapterHealthTracker>;
-    }
-  >();
-
-  const entryFor = (scope: string, channel: GitHubHealthChannel) => {
+  const entries = new Map<string, Entry>();
+  const entryFor = (scope: string, channel: GitHubHealthChannel): Entry => {
     const key = `${scope}\u0000${channel}`;
-    let entry = trackers.get(key);
+    let entry = entries.get(key);
     if (entry === undefined) {
       entry = {
         scope,
         channel,
-        tracker: createAdapterHealthTracker(
-          channel === 'webhook' ? { degradeAfterConsecutiveFailures: 1 } : undefined,
-        ),
+        recent: [],
+        tracker: createAdapterHealthTracker({
+          now,
+          ...(channel === 'webhook' ? { degradeAfterConsecutiveFailures: 1 } : {}),
+        }),
       };
-      trackers.set(key, entry);
+      entries.set(key, entry);
     }
     return entry;
   };
-
   for (const { owner, repo } of repositories) {
     const scope = `${owner}/${repo}`;
     entryFor(scope, 'poll');
     entryFor(scope, 'deliver');
     entryFor(scope, 'webhook');
   }
-
   return {
     recordSuccess(repository, channel) {
       entryFor(repository, channel).tracker.recordSuccess();
     },
     recordFailure(repository, channel, error) {
-      if (channel === 'poll') remember(history, repository + '\u0000poll', false);
-      const safe = Object.assign(
-        new Error(failureSummary(error)),
-        error instanceof Error && 'status' in error ? { status: error.status } : {},
-      );
-      entryFor(repository, channel).tracker.recordFailure(channel === 'poll' ? safe : error);
+      const entry = entryFor(repository, channel);
+      if (channel === 'poll')
+        recordResult(entry, { complete: false, failures: [pollFailure(error)] }, now());
+      else entry.tracker.recordFailure(error);
     },
     recordPoll(repository, queries) {
-      for (const [channel, complete] of Object.entries({
-        poll: Object.values(queries).every(Boolean),
-        ...queries,
-      })) {
-        const key = repository + '\u0000' + channel;
-        remember(history, key, complete);
-        const tracker = entryFor(repository, channel as GitHubHealthChannel).tracker;
-        if (complete) tracker.recordSuccess();
-        else tracker.recordFailure(new Error('incomplete poll'));
-      }
+      const results = Object.values(queries);
+      const at = now();
+      recordResult(
+        entryFor(repository, 'poll'),
+        {
+          complete: results.every((result) => result.complete),
+          failures: results.flatMap((result) => result.failures ?? []),
+        },
+        at,
+      );
+      for (const channel of Object.keys(queries) as GitHubPollQuery[])
+        recordResult(entryFor(repository, channel), queries[channel]!, at);
     },
     snapshotAll() {
-      return [...trackers.values()].map(({ scope, channel, tracker }) => ({
-        scope,
-        channel,
-        ...tracker.snapshot(),
-        ...completionDetail(history.get(scope + '\u0000' + channel), tracker.snapshot().detail),
-      }));
+      return [...entries.values()].map(snapshotEntry);
     },
   };
 }
 
-function completionDetail(
-  sample: { recent: boolean[]; lastCompleteAt?: number } | undefined,
-  failureDetail?: string,
-) {
-  if (sample === undefined) return {};
-  const completed = sample.recent.filter(Boolean).length;
-  return {
-    detail:
-      'complete polls ' +
-      completed +
-      '/' +
-      sample.recent.length +
-      '; last complete poll: ' +
-      (sample.lastCompleteAt === undefined
-        ? 'never'
-        : new Date(sample.lastCompleteAt).toISOString()) +
-      (failureDetail === undefined ? '' : '; ' + failureDetail),
-  };
+function recordResult(entry: Entry, result: PollQueryResult, at: number): void {
+  entry.recent.push(result.complete);
+  if (entry.recent.length > 20) entry.recent.shift();
+  if (result.complete) {
+    entry.lastCompleteAt = at;
+    entry.failureDetail = undefined;
+    entry.tracker.recordSuccess();
+  } else {
+    const error = pollFailureError(result.failures ?? []);
+    entry.failureDetail = error.message;
+    entry.tracker.recordFailure(error);
+  }
 }
 
-function remember(
-  history: Map<string, { recent: boolean[]; lastCompleteAt?: number }>,
-  key: string,
-  complete: boolean,
-) {
-  const sample = history.get(key) ?? { recent: [] };
-  sample.recent.push(complete);
-  if (sample.recent.length > 20) sample.recent.shift();
-  if (complete) sample.lastCompleteAt = Date.now();
-  history.set(key, sample);
+function snapshotEntry(entry: Entry): AdapterHealthCheck {
+  const snapshot = entry.tracker.snapshot();
+  const { scope, channel, recent, lastCompleteAt } = entry;
+  if (recent.length === 0) return { scope, channel, ...snapshot };
+  const completion = `complete polls ${recent.filter(Boolean).length}/${recent.length}; last complete poll: ${lastCompleteAt === undefined ? 'never' : new Date(lastCompleteAt).toISOString()}`;
+  const failure = snapshot.detail ?? entry.failureDetail;
+  return {
+    scope,
+    channel,
+    ...snapshot,
+    detail: completion + (failure === undefined ? '' : `; ${failure}`),
+  };
 }

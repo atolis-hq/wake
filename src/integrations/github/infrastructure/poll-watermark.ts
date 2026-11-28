@@ -1,10 +1,12 @@
 import type { CheckpointStore } from '@atolis-hq/eventing';
 import type { AdapterId } from '../../contracts/identifiers.js';
 import type { GitHubAdapterEventData } from '../contracts/events.js';
+import type { PollFailure } from './poll-health.js';
 
 export const minimumPollOverlapMs = 5 * 60_000;
 
 export interface PollBatch {
+  readonly failures?: readonly PollFailure[];
   readonly drafts: readonly GitHubAdapterEventData[];
   readonly succeeded: boolean;
   readonly complete: boolean;
@@ -12,6 +14,7 @@ export interface PollBatch {
 
 export function mergeBatches(batches: readonly PollBatch[]): PollBatch {
   return {
+    failures: batches.flatMap((batch) => batch.failures ?? []),
     drafts: batches.flatMap((batch) => batch.drafts),
     succeeded: batches.every((batch) => batch.succeeded),
     complete: batches.every((batch) => batch.complete),

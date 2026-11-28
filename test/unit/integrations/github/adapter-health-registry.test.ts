@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGitHubAdapterHealthRegistry } from '../../../../src/integrations/github/infrastructure/adapter-health-registry.js';
+import { GitHubPollQuery } from '../../../../src/integrations/github/infrastructure/poll-health.js';
 
 describe('createGitHubAdapterHealthRegistry', () => {
   it('pre-seeds poll, delivery, and webhook checks for every configured repository', () => {
@@ -63,8 +64,9 @@ describe('createGitHubAdapterHealthRegistry', () => {
 
 it('bounds completion history and keeps quiet complete polls healthy', () => {
   const registry = createGitHubAdapterHealthRegistry([{ owner: 'org', repo: 'repo' }]);
-  registry.recordPoll('org/repo', { 'poll:issues': false });
-  for (let i = 0; i < 20; i++) registry.recordPoll('org/repo', { 'poll:issues': true });
+  registry.recordPoll('org/repo', { [GitHubPollQuery.Issues]: { complete: false } });
+  for (let i = 0; i < 20; i++)
+    registry.recordPoll('org/repo', { [GitHubPollQuery.Issues]: { complete: true } });
   const checks = registry.snapshotAll();
   expect(checks.find((c) => c.channel === 'poll')).toMatchObject({
     status: 'ok',
@@ -72,7 +74,7 @@ it('bounds completion history and keeps quiet complete polls healthy', () => {
     failureCount: 1,
   });
   expect(checks.find((c) => c.channel === 'poll')?.detail).toContain('20/20');
-  expect(checks.find((c) => c.channel === 'poll:issues')?.detail).toContain('20/20');
+  expect(checks.find((c) => c.channel === GitHubPollQuery.Issues)?.detail).toContain('20/20');
 });
 
 it('does not expose provider messages in health', () => {
@@ -84,4 +86,13 @@ it('does not expose provider messages in health', () => {
   );
   expect(registry.snapshotAll()[0]?.detail).toContain('403');
   expect(registry.snapshotAll()[0]?.detail).not.toContain('secret');
+});
+
+it('uses the injected clock for completion and tracker timestamps', () => {
+  const at = Date.parse('2026-11-28T00:00:00Z');
+  const registry = createGitHubAdapterHealthRegistry([], () => at);
+  registry.recordPoll('org/repo', { [GitHubPollQuery.Issues]: { complete: true } });
+  const poll = registry.snapshotAll().find((row) => row.channel === 'poll')!;
+  expect(poll.lastSuccessAt).toBe(at);
+  expect(poll.detail).toContain(new Date(at).toISOString());
 });
