@@ -23,6 +23,7 @@ type RunnerFailureDetail = { readonly kind: string; readonly message: string };
  */
 export interface CliRunnerBehaviour<Context = undefined> {
   readonly runnerTimeouts?: ProcessTimeouts;
+  readonly cwd?: (request: RunnerRequest, context: Context) => string | undefined;
   readonly createStdoutDecoder?: () => ProcessStdoutDecoder;
   readonly defaultModel?: string;
   readonly supportsSessionResume?: boolean;
@@ -72,7 +73,7 @@ export function cliRunner<Context = undefined>(
         const process = runProcess(
           command,
           args(request, context),
-          request.workspacePath,
+          options.cwd === undefined ? request.workspacePath : options.cwd(request, context),
           signal,
           processOptions(request, options),
         );

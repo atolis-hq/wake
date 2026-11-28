@@ -242,7 +242,9 @@ and complete usage leave this component. Adapters never decide workflow routes.
   supplied baseline without estimating cost or classifying unobserved quota errors.
 - Antigravity injects workspace `.agents/mcp_config.json` through prepare/cleanup,
   refuses existing config and overlapping workspace invocations, and removes only
-  its own file after every exit. Failed MCP startup has no structured CLI signal.
+  its own file after every exit. Workspace-less MCP invocations use an isolated
+  temporary working directory containing the config, removed after success or failure.
+  Failed MCP startup has no structured CLI signal.
   Read-only write_file denial does not prevent shell writes. Auth remains a failure.
 - Fake scenarios have no consumption: the same matching context can resolve the
   same rule repeatedly without advancing state.
