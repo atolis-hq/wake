@@ -1,6 +1,6 @@
 # Web CLI connection proof
 
-Status: implemented locally; live authorization and pattern approval pending. First provider: GitHub CLI (gh).
+Status: implemented and live-verified locally; operator UX/pattern approval pending. First provider: GitHub CLI (gh).
 
 ## Outcome and scope
 
@@ -30,8 +30,11 @@ Sources:
 - https://cli.github.com/manual/gh_auth_login
 - https://cli.github.com/manual/gh_auth_status
 
-Host challenge emission is proved. Successful authorization, persistence, and
-sandbox behavior still need live verification. Copilot is absent on this host.
+Host challenge emission and the full sandbox flow are proved. An operator-approved
+device login succeeded through the served UI using sandbox gh 2.106.0. A separate
+CLI process verified the same identity and git author; after a sandbox restart,
+the web connection check and a separate CLI process verified the saved identity
+again. Volatile setup state was absent after restart. Copilot is absent on this host.
 
 ## Ownership
 

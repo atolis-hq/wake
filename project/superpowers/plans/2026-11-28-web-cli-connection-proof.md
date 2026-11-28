@@ -1,6 +1,6 @@
 # Web CLI connection proof implementation plan
 
-Status: steps 1-6 complete locally; step 7 awaits operator device approval.
+Status: steps 1-7 complete locally; ready for operator UX/pattern review.
 
 1. Agree the design and first CLI (recommended: gh).
    The isolated host device-challenge probe is complete. Successful login remains
@@ -39,8 +39,16 @@ the implementation.
   unauthenticated check, device-code login, refresh reattachment and independent
   process credential-store contention were verified. Desktop browser reported no
   page errors; mobile viewport/content widths were both 390 pixels.
-- Live approval, post-login identity, and persistence after sandbox restart remain
-  pending. Existing credentials were not used or modified.
+- Live device approval completed on 2026-11-28 through the actual sandbox UI.
+  The UI reported succeeded/authenticated, removed the approval code, and showed
+  the operator-selected identity. A separate gh process confirmed that identity;
+  git credential helpers and the matching noreply git author were configured.
+- After docker restart, the prior volatile setup session was absent as designed.
+  Check connection in the actual browser UI verified the saved identity again,
+  as did a separate gh process. Git author settings persisted and the browser
+  reported no page errors. Existing production credentials were not used or modified.
+- The first approval attempt expired without saving a login; a fresh attempt was
+  approved successfully. The timeout cleared the challenge as designed.
 - Module specification reporting still lists ten existing unavailable checkpoints;
   the finishing gate reports them without failing. No historical specifications
   were rewritten.
