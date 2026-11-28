@@ -21,6 +21,8 @@ export function ConnectionsPage() {
       const requestId = crypto.randomUUID();
       if (input.action === 'check') await client.connections.check(input.id, requestId);
       else if (input.action === 'connect') await client.connections.connect(input.id, requestId);
+      else if (input.action === 'submit')
+        await client.connections.submitCode(input.id, requestId, input.value);
       else await client.connections.cancel(input.id, requestId);
     },
     onSettled: () => cache.invalidateQueries({ queryKey: key }),

@@ -13,10 +13,9 @@ const statusLabels = {
   [ConnectionStatusValue.Authenticated]: 'Connected',
 };
 
-export interface ConnectionAction {
-  readonly id: string;
-  readonly action: 'check' | 'connect' | 'cancel';
-}
+export type ConnectionAction =
+  | { readonly id: string; readonly action: 'check' | 'connect' | 'cancel' }
+  | { readonly id: string; readonly action: 'submit'; readonly value: string };
 
 export function ConnectionRow({
   connection,
@@ -93,6 +92,7 @@ export function ConnectionRow({
           label={connection.label}
           pending={pending}
           cancel={() => command({ id: connection.session!.id, action: 'cancel' })}
+          submitCode={(value) => command({ id: connection.session!.id, action: 'submit', value })}
         />
       )}
       <details className={styles.details}>

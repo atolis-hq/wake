@@ -40,4 +40,25 @@ describe('bounded setup processes', () => {
     expect(result.missing).toBe(true);
     expect(result.code).not.toBe(0);
   });
+
+  it('writes a line to stdin only when input was requested', async () => {
+    const runner = createSetupProcess(process.env);
+    const script =
+      'process.stdout.write("ready\\n");process.stdin.once("data",(d)=>{process.stdout.write("got:"+d);process.exit(0)});setTimeout(()=>process.exit(3),2000)';
+    const withInput = await runner.run(
+      process.execPath,
+      ['-e', script],
+      AbortSignal.timeout(3000),
+      (_chunk, input) => input.writeLine('pasted'),
+      undefined,
+      { acceptsInput: true },
+    );
+    expect(withInput.stdout).toContain('got:pasted');
+    const closed = await runner.run(
+      process.execPath,
+      ['-e', 'process.stdin.on("end",()=>process.exit(0));process.stdin.resume()'],
+      AbortSignal.timeout(3000),
+    );
+    expect(closed.code).toBe(0);
+  });
 });

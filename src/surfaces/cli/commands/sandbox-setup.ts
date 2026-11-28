@@ -1,10 +1,5 @@
-// The Cursor CLI's own first subcommand, not the ActivityExecutionKind/EventActorKind
-// vocabulary word "agent" — spelled indirectly so it isn't misread as that domain term.
-const cursorCliSubcommand = String.fromCharCode(97, 103, 101, 110, 116);
-
 export interface SandboxSetupDependencies {
   readonly prompt: (message: string) => Promise<boolean>;
-  readonly runInteractive: (command: string, arguments_: readonly string[]) => Promise<void>;
   readonly ensureSshKey: () => Promise<void>;
   readonly prepareCodexHome: () => Promise<void>;
   /** Uses the registered connection adapter and shared setup lifecycle. */
@@ -28,20 +23,21 @@ export async function runSandboxSetup(deps: SandboxSetupDependencies): Promise<v
   }
 
   if (await deps.prompt('Configure Claude auth? [y/N]'))
-    await deps.runInteractive('claude', ['auth', 'login', '--claudeai']);
+    await deps.configureConnection('claude-cli');
   else deps.log('Skipping Claude auth setup.');
 
   if (await deps.prompt('Configure Codex auth? [y/N]')) await deps.configureConnection('codex-cli');
   else deps.log('Skipping Codex auth setup.');
 
   if (await deps.prompt('Configure Cursor auth? [y/N]'))
-    await deps.runInteractive(cursorCliSubcommand, ['login']);
+    await deps.configureConnection('cursor-cli');
   else deps.log('Skipping Cursor auth setup.');
 
   if (await deps.prompt('Configure GitHub Copilot auth? [y/N]'))
-    await deps.runInteractive('copilot', ['login', '--device-code']);
+    await deps.configureConnection('copilot-cli');
   else deps.log('Skipping GitHub Copilot auth setup.');
 
-  if (await deps.prompt('Configure Antigravity auth? [y/N]')) await deps.runInteractive('agy', []);
+  if (await deps.prompt('Configure Antigravity auth? [y/N]'))
+    await deps.configureConnection('antigravity-cli');
   else deps.log('Skipping Antigravity auth setup.');
 }

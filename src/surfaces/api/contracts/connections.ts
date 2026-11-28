@@ -18,6 +18,7 @@ export const ConnectionStatusValue: typeof ConnectionStatus = defineClosedVocabu
 export const SetupInteractionKindValue: typeof SetupInteractionKind = defineClosedVocabulary({
   DeviceCode: 'device-code',
   BrowserLink: 'browser-link',
+  CodeInput: 'code-input',
 } as const);
 
 export const SetupPhaseValue: typeof SetupPhase = defineClosedVocabulary({

@@ -15,7 +15,7 @@ import { createInterface } from 'node:readline/promises';
 import { inspect, promisify } from 'node:util';
 import { BuiltInActivityName, agentActivityDefinition } from '../activities/index.js';
 import { FileArtifactMcpSessionStore } from '../artifacts/index.js';
-import { SetupPhase, isSetupActive } from '../connections/index.js';
+import { SetupInteractionKind, SetupPhase, isSetupActive } from '../connections/index.js';
 import {
   IntakeHost,
   ResidentHost,
@@ -1395,7 +1395,6 @@ function createSandboxSetupDependencies(root: CompositionRoot) {
         readline.close();
       }
     },
-    runInteractive,
     ensureSshKey: async (): Promise<void> => {
       const sshDirectory = join(home, '.ssh');
       const privateKey = join(sshDirectory, 'id_ed25519');
@@ -1416,6 +1415,7 @@ function createSandboxSetupDependencies(root: CompositionRoot) {
       const service = connectionSetup(root);
       let session = await service.start(connectionId, randomUUID());
       let shownUrl: string | undefined;
+      let asking = false;
       const cancel = () => {
         void service.cancel(session.id);
       };
@@ -1427,6 +1427,23 @@ function createSandboxSetupDependencies(root: CompositionRoot) {
             process.stdout.write(
               `Open ${session.challenge.url}${'code' in session.challenge ? ` and enter ${session.challenge.code}` : ''}\n`,
             );
+          }
+          if (session.challenge?.kind === SetupInteractionKind.CodeInput && !asking) {
+            asking = true;
+            const { label } = session.challenge;
+            const id = session.id;
+            void (async () => {
+              const readline = createInterface({ input: process.stdin, output: process.stdout });
+              try {
+                const value = await readline.question(`${label}: `);
+                service.submitInput(id, value);
+              } catch {
+                // Cancelled, expired or rejected input is reported by the session outcome.
+              } finally {
+                readline.close();
+                asking = false;
+              }
+            })();
           }
           await new Promise<void>((resolve) => setTimeout(resolve, 200));
           session = service.get(session.id)!;

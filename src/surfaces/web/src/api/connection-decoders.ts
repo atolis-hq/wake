@@ -38,6 +38,11 @@ const sessionSchema = z.object({
           .regex(/^[A-Za-z0-9-]+$/),
       }),
       z.object({ kind: z.literal(SetupInteractionKindValue.BrowserLink), url: approvalUrlSchema }),
+      z.object({
+        kind: z.literal(SetupInteractionKindValue.CodeInput),
+        url: approvalUrlSchema,
+        label: z.string().min(1).max(80),
+      }),
     ])
     .optional(),
 });

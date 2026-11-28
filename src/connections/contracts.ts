@@ -32,6 +32,7 @@ export interface ConnectionCheck {
 export const SetupInteractionKind = defineClosedVocabulary({
   DeviceCode: 'device-code',
   BrowserLink: 'browser-link',
+  CodeInput: 'code-input',
 } as const);
 
 export type SetupInteractionKind = ValueOf<typeof SetupInteractionKind>;
@@ -47,6 +48,18 @@ export interface BrowserLinkChallenge {
   readonly url: string;
 }
 
+/** The operator opens the URL, then returns a provider-issued code that Wake relays once. */
+export interface CodeInputChallenge {
+  readonly kind: typeof SetupInteractionKind.CodeInput;
+  readonly url: string;
+  readonly label: string;
+}
+
+export type SetupChallenge = DeviceCodeChallenge | BrowserLinkChallenge | CodeInputChallenge;
+
+/** Upper bound for a pasted authorization code; adapters may apply stricter provider checks. */
+export const MaxSetupInputLength = 1024;
+
 export interface SetupSession {
   readonly id: string;
   readonly connectionId: string;
@@ -54,7 +67,7 @@ export interface SetupSession {
   readonly startedAt: string;
   readonly finishedAt?: string;
   readonly detail?: string;
-  readonly challenge?: DeviceCodeChallenge | BrowserLinkChallenge;
+  readonly challenge?: SetupChallenge;
 }
 
 export interface ConnectionDescription {
@@ -77,14 +90,26 @@ export interface SetupProgress {
     | typeof SetupPhase.AwaitingApproval
     | typeof SetupPhase.Configuring
     | typeof SetupPhase.Verifying;
-  readonly challenge?: NonNullable<SetupSession['challenge']>;
+  readonly challenge?: SetupChallenge;
   readonly detail?: string;
+}
+
+/**
+ * One-shot, in-memory delivery of an operator-submitted code. Values are never
+ * stored in session state, logs or errors.
+ */
+export interface SetupInput {
+  receive(signal: AbortSignal): Promise<string>;
 }
 
 export interface ConnectionSetupAdapter {
   readonly description: ConnectionDescription;
   check(signal: AbortSignal): Promise<ConnectionCheck>;
-  setup(signal: AbortSignal, report: (progress: SetupProgress) => void): Promise<void>;
+  setup(
+    signal: AbortSignal,
+    report: (progress: SetupProgress) => void,
+    input: SetupInput,
+  ): Promise<void>;
 }
 
 export interface ConnectionSetupLock {
@@ -100,13 +125,19 @@ export const isSetupActive = (phase: SetupPhase) =>
 /** Only these deliberately public messages may cross the setup boundary. */
 export class ConnectionSetupError extends Error {}
 
+/** Narrow write access to one child's stdin; available only when `acceptsInput` is requested. */
+export interface SetupProcessInput {
+  writeLine(text: string): void;
+}
+
 export interface CliSetupProcess {
   run(
     command: string,
     args: readonly string[],
     signal: AbortSignal,
-    output?: (chunk: string) => void,
+    output?: (chunk: string, input: SetupProcessInput) => void,
     environment?: Readonly<Record<string, string>>,
+    options?: { readonly acceptsInput?: boolean },
   ): Promise<{
     readonly code: number;
     readonly stdout: string;

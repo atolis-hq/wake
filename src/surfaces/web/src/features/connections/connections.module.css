@@ -368,3 +368,17 @@
 .approval[data-link-only='true'] {
   grid-template-columns: 1fr;
 }
+
+.codeInput {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.75rem 0 1rem;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--surface-base, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}

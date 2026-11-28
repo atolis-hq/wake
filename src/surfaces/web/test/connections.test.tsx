@@ -27,6 +27,7 @@ function fixture(
 ) {
   let currentPhase = phase;
   const requests: string[] = [];
+  const bodies: string[] = [];
   const session = () => ({
     id: 'session-one',
     connectionId: provider.id,
@@ -40,6 +41,7 @@ function fixture(
   const client = new WakeApiClient(async (url, init) => {
     const path = String(url);
     requests.push(`${init?.method ?? 'GET'} ${path}`);
+    if (path.endsWith('/commands/input')) bodies.push(String(init?.body));
     if (path.endsWith('/commands/connect')) currentPhase = 'awaiting-approval';
     if (path.endsWith('/commands/cancel')) currentPhase = 'cancelled';
     const data = path.endsWith('/connections')
@@ -71,7 +73,7 @@ function fixture(
         </ApiClientContext.Provider>
       </QueryClientProvider>,
     );
-  return { mount, requests };
+  return { mount, requests, bodies };
 }
 
 describe('Connections page', () => {
@@ -136,6 +138,32 @@ describe('Connections page', () => {
     expect(requests.every((request) => request.startsWith('GET'))).toBe(true);
   });
 
+  it('collects a pasted authorization code in a masked field and clears it after submit', async () => {
+    const { mount, requests, bodies } = fixture('awaiting-approval', true, {
+      id: 'claude-cli',
+      label: 'Claude Code',
+      challenge: {
+        kind: 'code-input',
+        url: 'https://claude.ai/oauth/authorize?opaque',
+        label: 'Authorization code',
+      } as never,
+    });
+    mount();
+    const link = await screen.findByRole('link', { name: 'Open sign-in page' });
+    expect(link.getAttribute('href')).toBe('https://claude.ai/oauth/authorize?opaque');
+    const field = screen.getByLabelText('Authorization code') as HTMLInputElement;
+    expect(field.type).toBe('password');
+    expect(field.autocomplete).toBe('off');
+    const submit = screen.getByRole('button', { name: 'Submit code' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: ' pasted#code ' } });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(requests.some((request) => request.endsWith('/commands/input'))).toBe(true),
+    );
+    expect(JSON.parse(bodies[0]!)).toMatchObject({ value: 'pasted#code' });
+    expect(field.value).toBe('');
+  });
   it('starts approval, reattaches after refresh and cancels without displaying stale codes', async () => {
     const { mount, requests } = fixture();
     const view = mount();

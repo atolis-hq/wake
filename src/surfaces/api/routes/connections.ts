@@ -31,7 +31,7 @@ export async function dispatchConnection(
       'A non-empty idempotency key of at most 200 characters is required',
     );
   try {
-    return await commandConnection(service, url.pathname, body.idempotencyKey, resource);
+    return await commandConnection(service, url.pathname, body, resource);
   } catch (error) {
     return problem(
       409,
@@ -43,10 +43,10 @@ export async function dispatchConnection(
   }
 }
 
-function validCommand(body: unknown): body is { idempotencyKey: string } {
+function validCommand(body: unknown): body is { idempotencyKey: string; value?: unknown } {
   return (
     isObject(body) &&
-    Object.keys(body).every((key) => key === 'idempotencyKey') &&
+    Object.keys(body).every((key) => key === 'idempotencyKey' || key === 'value') &&
     typeof body.idempotencyKey === 'string' &&
     body.idempotencyKey.trim().length > 0 &&
     body.idempotencyKey.length <= 200
@@ -74,9 +74,10 @@ function readConnection(
 async function commandConnection(
   service: Connections,
   pathname: string,
-  key: string,
+  body: { idempotencyKey: string; value?: unknown },
   resource: Resource,
 ): Promise<ApiHttpResponse> {
+  const key = body.idempotencyKey;
   const command = /^\/api\/v1\/connections\/([a-zA-Z0-9-]+)\/commands\/(check|connect)$/.exec(
     pathname,
   );
@@ -84,10 +85,18 @@ async function commandConnection(
     return command[2] === 'check'
       ? resource(await service.check(command[1]!))
       : resource(await service.start(command[1]!, key), 202);
+  const submit = /^\/api\/v1\/connections\/sessions\/([a-zA-Z0-9-]+)\/commands\/input$/.exec(
+    pathname,
+  )?.[1];
+  if (submit) {
+    if (typeof body.value !== 'string') return invalidRequest('value', 'A code string is required');
+    return resource(service.submitInput(submit, body.value));
+  }
   const id = /^\/api\/v1\/connections\/sessions\/([a-zA-Z0-9-]+)\/commands\/cancel$/.exec(
     pathname,
   )?.[1];
   if (!id) return notFound();
+  if (body.value !== undefined) return invalidRequest('value', 'This command takes no value');
   const session = await service.cancel(id);
   return session ? resource(session) : notFound();
 }

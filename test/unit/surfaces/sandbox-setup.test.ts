@@ -3,15 +3,13 @@ import { runSandboxSetup } from '../../../src/surfaces/cli/commands/sandbox-setu
 
 describe('sandbox setup', () => {
   it('prepares persistent homes and configures GitHub CLI authentication when accepted', async () => {
-    const runInteractive = vi.fn(async () => {});
-    const prompt = vi.fn(async (message: string) => message.includes('GitHub'));
+    const prompt = vi.fn(async (message: string) => message.includes('GitHub auth'));
     const prepareCodexHome = vi.fn(async () => {});
     const ensureSshKey = vi.fn(async () => {});
     const configureConnection = vi.fn(async () => {});
 
     await runSandboxSetup({
       prompt,
-      runInteractive,
       prepareCodexHome,
       ensureSshKey,
       configureConnection,
@@ -20,36 +18,38 @@ describe('sandbox setup', () => {
 
     expect(prepareCodexHome).toHaveBeenCalledOnce();
     expect(ensureSshKey).toHaveBeenCalledOnce();
-    expect(runInteractive).not.toHaveBeenCalledWith('gh', expect.anything());
     expect(configureConnection).toHaveBeenCalledExactlyOnceWith('github-cli');
   });
 
   it('uses the shared setup lifecycle for Codex when selected', async () => {
     const configureConnection = vi.fn(async () => {});
-    const runInteractive = vi.fn(async () => {});
     await runSandboxSetup({
       prompt: async (message) => message.includes('Codex'),
-      runInteractive,
       prepareCodexHome: async () => {},
       ensureSshKey: async () => {},
       configureConnection,
       log: vi.fn(),
     });
     expect(configureConnection).toHaveBeenCalledExactlyOnceWith('codex-cli');
-    expect(runInteractive).not.toHaveBeenCalled();
   });
 
-  it('starts Antigravity interactively when selected', async () => {
-    const runInteractive = vi.fn(async () => {});
-    await runSandboxSetup({
-      prompt: async (message) => message.includes('Antigravity'),
-      runInteractive,
-      prepareCodexHome: async () => {},
-      ensureSshKey: async () => {},
-      configureConnection: async () => {},
-      log: vi.fn(),
-    });
-    expect(runInteractive).toHaveBeenCalledExactlyOnceWith('agy', []);
+  it('uses the shared lifecycle for every remaining CLI when selected', async () => {
+    for (const [name, id] of [
+      ['Claude', 'claude-cli'],
+      ['Cursor', 'cursor-cli'],
+      ['Copilot', 'copilot-cli'],
+      ['Antigravity', 'antigravity-cli'],
+    ] as const) {
+      const configureConnection = vi.fn(async () => {});
+      await runSandboxSetup({
+        prompt: async (message) => message.includes(name),
+        prepareCodexHome: async () => {},
+        ensureSshKey: async () => {},
+        configureConnection,
+        log: vi.fn(),
+      });
+      expect(configureConnection).toHaveBeenCalledExactlyOnceWith(id);
+    }
   });
 
   it('does not configure a git identity when GitHub auth is skipped', async () => {
@@ -57,7 +57,6 @@ describe('sandbox setup', () => {
 
     await runSandboxSetup({
       prompt: vi.fn(async () => false),
-      runInteractive: vi.fn(async () => {}),
       prepareCodexHome: vi.fn(async () => {}),
       ensureSshKey: vi.fn(async () => {}),
       configureConnection,

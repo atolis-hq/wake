@@ -9,6 +9,8 @@ import {
   githubDeviceChallenge,
 } from '../../../src/integrations/github/infrastructure/connection-setup.js';
 
+const noInput = { receive: () => new Promise<string>(() => {}) };
+const noStdin = { writeLine: () => undefined };
 const signal = () => new AbortController().signal;
 const goodStatus = JSON.stringify({
   hosts: { 'github.com': [{ active: true, state: 'success' }] },
@@ -20,9 +22,10 @@ function fixture() {
   const run = vi.fn<CliSetupProcess['run']>(async (command, args, _signal, output) => {
     commands.push({ command, args });
     if (args[1] === 'login') {
-      output?.('! First copy your one-time co');
+      output?.('! First copy your one-time co', noStdin);
       output?.(
         'de: ABCD-1234\nOpen this URL to continue in your web browser: https://github.com/login/device\n',
+        noStdin,
       );
     }
     return {
@@ -46,7 +49,7 @@ describe('GitHub connection adapter', () => {
   it('reports chunked approval, preserves git transport, configures git and verifies identity', async () => {
     const { adapter, commands } = fixture();
     const report = vi.fn();
-    await adapter.setup(signal(), report);
+    await adapter.setup(signal(), report, noInput);
     expect(report).toHaveBeenCalledWith({
       phase: SetupPhase.AwaitingApproval,
       challenge: { kind: 'device-code', code: 'ABCD-1234', url: 'https://github.com/login/device' },
@@ -88,11 +91,13 @@ describe('GitHub connection adapter', () => {
     const { adapter, run } = fixture();
     run
       .mockImplementationOnce(async (_command, _args, _signal, output) => {
-        output?.('one-time code: ABCD-1234 https://github.com/login/device');
+        output?.('one-time code: ABCD-1234 https://github.com/login/device', noStdin);
         return { code: 0, stdout: '', stderr: '' };
       })
       .mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'secret-token' });
-    await expect(adapter.setup(signal(), vi.fn())).rejects.toThrow('git credential setup failed');
+    await expect(adapter.setup(signal(), vi.fn(), noInput)).rejects.toThrow(
+      'git credential setup failed',
+    );
   });
 
   it('refuses browser login when an environment token overrides the credential store', async () => {
@@ -103,7 +108,7 @@ describe('GitHub connection adapter', () => {
       environmentVariables: { GH_TOKEN: 'secret-token' },
     });
     expect(adapter.description.canConnect).toBe(false);
-    await expect(adapter.setup(signal(), vi.fn())).rejects.toThrow('overrides');
+    await expect(adapter.setup(signal(), vi.fn(), noInput)).rejects.toThrow('overrides');
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -114,7 +119,7 @@ describe('GitHub connection adapter', () => {
   });
   it('reports unsupported CLI output promptly without exposing it', async () => {
     const run = vi.fn<CliSetupProcess['run']>(async (_command, _args, signal, output) => {
-      output?.('secret-token unsupported login prompt');
+      output?.('secret-token unsupported login prompt', noStdin);
       await new Promise<void>((_resolve, reject) =>
         signal.addEventListener('abort', () => reject(new Error('secret-token')), { once: true }),
       );
@@ -125,7 +130,7 @@ describe('GitHub connection adapter', () => {
       environment: 'isolated',
       challengeTimeoutMs: 10,
     });
-    await expect(adapter.setup(signal(), vi.fn())).rejects.toThrow(
+    await expect(adapter.setup(signal(), vi.fn(), noInput)).rejects.toThrow(
       'supported device-code challenge',
     );
   });

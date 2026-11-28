@@ -29,11 +29,13 @@ export function SetupPanel({
   label,
   pending,
   cancel,
+  submitCode,
 }: {
   readonly session: ConnectionSession;
   readonly label: string;
   readonly pending: boolean;
   readonly cancel: () => void;
+  readonly submitCode: (value: string) => void;
 }) {
   const running = isSetupRunning(session.phase);
   if (!running)
@@ -59,7 +61,7 @@ export function SetupPanel({
         </Button>
       </div>
       {session.challenge ? (
-        <Approval challenge={session.challenge} />
+        <Approval challenge={session.challenge} pending={pending} submitCode={submitCode} />
       ) : (
         <p className={styles.progress} role="status">
           {session.detail ?? 'Wake is preparing your connection. This page updates automatically.'}
@@ -71,9 +73,15 @@ export function SetupPanel({
 
 function Approval({
   challenge,
+  pending,
+  submitCode,
 }: {
   readonly challenge: NonNullable<ConnectionSession['challenge']>;
+  readonly pending: boolean;
+  readonly submitCode: (value: string) => void;
 }) {
+  const [pasted, setPasted] = useState('');
+  const input = challenge.kind === SetupInteractionKindValue.CodeInput ? challenge : undefined;
   const code = challenge.kind === SetupInteractionKindValue.DeviceCode ? challenge.code : undefined;
   const [copyMessage, setCopyMessage] = useState('');
   const copy = async () => {
@@ -86,13 +94,15 @@ function Approval({
     }
   };
   return (
-    <div className={styles.approval} data-link-only={code === undefined}>
+    <div className={styles.approval} data-link-only={code === undefined && input === undefined}>
       <div className={styles.instructions}>
         <h5>Approve access in your browser</h5>
         <p>
           {code
             ? 'Copy the code, then open the approval page and choose the account you want Wake to use.'
-            : 'Open the sign-in page and choose the account you want Wake to use.'}
+            : input
+              ? 'Open the sign-in page, choose the account you want Wake to use, then paste the code it shows into the box.'
+              : 'Open the sign-in page and choose the account you want Wake to use.'}
         </p>
         <a
           className={styles.approvalLink}
@@ -103,10 +113,42 @@ function Approval({
           {code ? 'Open approval page' : 'Open sign-in page'} <span aria-hidden="true">↗</span>
         </a>
         <p className={styles.hint}>
-          Once approved, Wake finishes setup automatically. You can leave this page and return while
-          it waits.
+          {input
+            ? 'Wake passes the code to the tool once and does not keep it.'
+            : 'Once approved, Wake finishes setup automatically. You can leave this page and return while it waits.'}
         </p>
       </div>
+      {input && (
+        <form
+          className={styles.codePanel}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = pasted.trim();
+            if (!value) return;
+            setPasted('');
+            submitCode(value);
+          }}
+        >
+          <label className={styles.eyebrow} htmlFor="setup-code">
+            {input.label}
+          </label>
+          <input
+            id="setup-code"
+            className={styles.codeInput}
+            type="password"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            maxLength={1024}
+            value={pasted}
+            onChange={(event) => setPasted(event.target.value)}
+          />
+          <Button type="submit" variant="secondary" disabled={pending || pasted.trim() === ''}>
+            Submit code
+          </Button>
+        </form>
+      )}
       {code && (
         <div className={styles.codePanel}>
           <span className={styles.eyebrow}>One-time code</span>

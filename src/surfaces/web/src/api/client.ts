@@ -347,6 +347,16 @@ export class WakeApiClient {
         key,
         decodeSetupSession,
       ),
+    submitCode: (id: string, key: string, value: string) =>
+      this.request(
+        '/connections/sessions/' + encodeURIComponent(id) + '/commands/input',
+        resourceDecoder(decodeSetupSession),
+        {
+          method: 'POST',
+          body: JSON.stringify({ idempotencyKey: key, value }),
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
     cancel: (id: string, key: string) =>
       this.command(
         '/connections/sessions/' + encodeURIComponent(id) + '/commands/cancel',

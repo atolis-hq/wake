@@ -7,7 +7,13 @@ import {
   createSetupProcess,
   type CliSetupProcess,
 } from '../connections/index.js';
-import { createCodexConnectionAdapter } from '../execution/index.js';
+import {
+  createAntigravityConnectionAdapter,
+  createClaudeConnectionAdapter,
+  createCodexConnectionAdapter,
+  createCopilotConnectionAdapter,
+  createCursorConnectionAdapter,
+} from '../execution/index.js';
 import { createConnectionAdapter } from '../integrations/index.js';
 import type { CompositionRoot } from './composition-root.js';
 
@@ -39,17 +45,24 @@ export function createConnectionSetup(options: {
     environment: runtime,
     environmentVariables: environment,
   });
-  const runnerAdapter = createCodexConnectionAdapter({
-    process: setupProcess,
-    environment: runtime,
-    environmentVariables: environment,
-  });
-  const stores = new Map([
-    [adapter.description.id, config],
-    [runnerAdapter.description.id, resolve(environment.CODEX_HOME || join(home, '.codex'))],
-  ]);
+  const common = { process: setupProcess, environment: runtime, environmentVariables: environment };
+  const codexHome = resolve(environment.CODEX_HOME || join(home, '.codex'));
+  const copilotHome = resolve(environment.COPILOT_HOME || join(home, '.copilot'));
+  const claudeHome = resolve(environment.CLAUDE_CONFIG_DIR || join(home, '.claude'));
+  const cursorHome = resolve(join(environment.XDG_CONFIG_HOME || join(home, '.config'), 'cursor'));
+  const antigravityHome = resolve(join(home, '.gemini', 'antigravity-cli'));
+  // Each adapter is paired with the directory whose lock serialises its credential store.
+  const registered = [
+    [adapter, config],
+    [createClaudeConnectionAdapter(common), claudeHome],
+    [createCodexConnectionAdapter(common), codexHome],
+    [createCursorConnectionAdapter(common), cursorHome],
+    [createCopilotConnectionAdapter({ ...common, credentialDirectory: copilotHome }), copilotHome],
+    [createAntigravityConnectionAdapter(common), antigravityHome],
+  ] as const;
+  const stores = new Map(registered.map(([item, store]) => [item.description.id, store]));
   return new ConnectionSetupService(
-    [adapter, runnerAdapter],
+    registered.map(([item]) => item),
     {
       async acquire(connectionId) {
         // No age-based stealing: a crashed parent can leave a still-running auth child.

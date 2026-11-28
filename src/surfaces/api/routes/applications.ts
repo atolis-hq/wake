@@ -70,7 +70,7 @@ export interface ApiSystemApplications {
 export interface ApiApplications {
   readonly connections?: Pick<
     ConnectionSetupService,
-    'list' | 'check' | 'start' | 'get' | 'cancel'
+    'list' | 'check' | 'start' | 'get' | 'cancel' | 'submitInput'
   >;
   readonly now: () => string;
   readonly board?: {

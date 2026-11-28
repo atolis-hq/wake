@@ -25,11 +25,15 @@ async function fixture() {
   const bin = join(root, 'bin');
   await mkdir(bin);
   await symlink(resolve('test/fixtures/connections/gh.mjs'), join(bin, 'gh'));
-  await symlink(resolve('test/fixtures/connections/codex.mjs'), join(bin, 'codex'));
+  for (const name of ['codex', 'claude', 'copilot', 'cursor', 'agy'])
+    await symlink(resolve(`test/fixtures/connections/${name}.mjs`), join(bin, name));
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: root,
     CODEX_HOME: join(root, 'codex'),
+    CLAUDE_CONFIG_DIR: join(root, 'claude'),
+    COPILOT_HOME: join(root, 'copilot'),
+    XDG_CONFIG_HOME: join(root, 'xdg'),
     GH_CONFIG_DIR: join(root, 'gh'),
     GIT_CONFIG_GLOBAL: join(root, '.gitconfig'),
     PATH: `${bin}:${process.env.PATH}`,
@@ -39,6 +43,14 @@ async function fixture() {
   delete environment.OPENAI_API_KEY;
   delete environment.CODEX_API_KEY;
   delete environment.CODEX_ACCESS_TOKEN;
+  for (const name of [
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'CLAUDE_CODE_OAUTH_TOKEN',
+    'COPILOT_GITHUB_TOKEN',
+    'CURSOR_API_KEY',
+  ])
+    delete environment[name];
   const service = createConnectionSetup({ environment });
   const peer = createConnectionSetup({ environment });
   cleanups.push(
@@ -76,12 +88,12 @@ async function fixture() {
   });
   const cookie = String(login.headers['set-cookie']).split(';')[0]!;
   const connectionId = service.list()[0]!.id;
-  const command = (name: string, id = connectionId) =>
+  const command = (name: string, id = connectionId, extra: Record<string, unknown> = {}) =>
     server.inject({
       method: 'POST',
       url: `/api/v1/connections/${id}/commands/${name}`,
       headers: { cookie },
-      payload: { idempotencyKey: `${name}-${id}` },
+      payload: { idempotencyKey: `${name}-${id}`, ...extra },
     });
   return { root, service, peer, server, cookie, connectionId, command, environment };
 }
@@ -110,6 +122,83 @@ describe('composed connection API with real fake CLI processes', () => {
     expect(await peer.check(runnerId)).toMatchObject({ status: 'authenticated' });
     expect(peer.list().find((item) => item.id === runnerId)?.session).toBeUndefined();
   });
+  it('relays a pasted authorization code once and never exposes it', async () => {
+    const { service, peer, command, environment } = await fixture();
+    const id = (label: string) => service.list().find((item) => item.label === label)!.id;
+    const claude = id('Claude Code');
+    expect((await command('check', claude)).json().data.status).toBe('unauthenticated');
+    await mkdir(environment.CLAUDE_CONFIG_DIR!, { recursive: true });
+    await writeFile(join(environment.CLAUDE_CONFIG_DIR!, 'expected-code'), 'right-code#state');
+    const session: string = (await command('connect', claude)).json().data.id;
+    await vi.waitFor(() =>
+      expect(service.get(session)?.challenge).toMatchObject({
+        kind: 'code-input',
+        url: 'https://claude.ai/oauth/authorize?fixture-opaque-token',
+      }),
+    );
+    expect(
+      (await command('input', `sessions/${session}`, { value: 'x'.repeat(2000) })).statusCode,
+    ).toBe(409);
+    expect((await command('input', `sessions/${session}`, {})).statusCode).toBe(422);
+    const submitted = await command('input', `sessions/${session}`, { value: 'right-code#state' });
+    expect(submitted.statusCode).toBe(200);
+    expect(JSON.stringify(submitted.json())).not.toContain('right-code');
+    await vi.waitFor(() => expect(service.get(session)?.phase).toBe(SetupPhase.Succeeded));
+    expect(JSON.stringify(service.get(session))).not.toContain('right-code');
+    expect((await command('input', `sessions/${session}`, { value: 'again' })).statusCode).toBe(
+      409,
+    );
+    expect(await peer.check(claude)).toMatchObject({ status: 'authenticated' });
+  });
+
+  it('rejects a wrong code without leaking it and lets a later setup succeed', async () => {
+    const { service, command, environment } = await fixture();
+    const agy = service.list().find((item) => item.label === 'Antigravity CLI')!.id;
+    expect((await command('check', agy)).json().data.status).toBe('unauthenticated');
+    const store = join(environment.HOME!, '.gemini', 'antigravity-cli');
+    await mkdir(store, { recursive: true });
+    await writeFile(join(store, 'expected-code'), '4/right');
+    const first: string = (await command('connect', agy)).json().data.id;
+    await vi.waitFor(() => expect(service.get(first)?.challenge?.kind).toBe('code-input'));
+    await command('input', `sessions/${first}`, { value: '4/wrong-secret' });
+    await vi.waitFor(() => expect(service.get(first)?.phase).toBe(SetupPhase.Failed));
+    expect(JSON.stringify(service.get(first))).not.toContain('wrong-secret');
+    const second: string = (await command('connect', agy, { idempotencyKey: 'retry' })).json().data
+      .id;
+    await vi.waitFor(() => expect(service.get(second)?.challenge?.kind).toBe('code-input'));
+    await command('input', `sessions/${second}`, { value: '4/right' });
+    await vi.waitFor(() => expect(service.get(second)?.phase).toBe(SetupPhase.Succeeded));
+  });
+
+  it('runs Copilot device and Cursor browser-link flows with separate credential stores', async () => {
+    const { service, command, environment } = await fixture();
+    const id = (label: string) => service.list().find((item) => item.label === label)!.id;
+    const copilot = id('GitHub Copilot CLI');
+    const cursor = id('Cursor CLI');
+    expect((await command('check', copilot)).json().data.status).toBe('unauthenticated');
+    expect((await command('check', cursor)).json().data.status).toBe('unauthenticated');
+    const one: string = (await command('connect', copilot)).json().data.id;
+    const two: string = (await command('connect', cursor)).json().data.id;
+    await vi.waitFor(() => {
+      expect(service.get(one)?.challenge).toMatchObject({
+        kind: 'device-code',
+        code: 'ABCD-1234',
+        url: 'https://github.com/login/device',
+      });
+      expect(service.get(two)?.challenge).toMatchObject({ kind: 'browser-link' });
+    });
+    await writeFile(join(environment.COPILOT_HOME!, 'approve'), 'approved');
+    await writeFile(join(environment.XDG_CONFIG_HOME!, 'cursor', 'approve'), 'approved');
+    await vi.waitFor(() => {
+      expect(service.get(one)?.phase).toBe(SetupPhase.Succeeded);
+      expect(service.get(two)?.phase).toBe(SetupPhase.Succeeded);
+    });
+    expect((await command('check', copilot)).json().data).toMatchObject({
+      status: 'authenticated',
+      account: 'copilot-fixture',
+    });
+  });
+
   it('requires operator authentication and rejects cross-origin setup', async () => {
     const { server, cookie, connectionId } = await fixture();
     expect((await server.inject('/api/v1/connections')).statusCode).toBe(401);

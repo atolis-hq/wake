@@ -11,12 +11,14 @@ import {
 
 const output =
   '\nWelcome to Codex [v\u001b[90m0.172.0\u001b[0m]\n1. Open this link in your browser and sign in to your account\n   \u001b[94mhttps://auth.openai.com/codex/device\u001b[0m\n2. Enter this one-time code \u001b[90m(expires in 15 minutes)\u001b[0m\n   \u001b[94mABCD-12345\u001b[0m\n';
+const noInput = { receive: () => new Promise<string>(() => {}) };
+const noStdin = { writeLine: () => undefined };
 const signal = () => new AbortController().signal;
 const fixture = () => {
   const run = vi.fn<CliSetupProcess['run']>(async (_command, args, _signal, report) => {
     if (args.includes('--device-auth')) {
-      report?.(output.slice(0, 100));
-      report?.(output.slice(100));
+      report?.(output.slice(0, 100), noStdin);
+      report?.(output.slice(100), noStdin);
     }
     return { code: 0, stdout: '', stderr: 'Logged in using ChatGPT\n' };
   });
@@ -38,7 +40,7 @@ describe('Codex connection setup', () => {
   it('uses the same lifecycle without git configuration or pretending to verify an online identity', async () => {
     const { adapter, run } = fixture();
     const report = vi.fn();
-    await adapter.setup(signal(), report);
+    await adapter.setup(signal(), report, noInput);
     expect(report).toHaveBeenCalledWith({
       phase: SetupPhase.AwaitingApproval,
       challenge: codexDeviceChallenge(output),
@@ -76,12 +78,12 @@ describe('Codex connection setup', () => {
       environmentVariables: { OPENAI_API_KEY: 'secret' },
     });
     expect(adapter.description.canConnect).toBe(false);
-    await expect(adapter.setup(signal(), vi.fn())).rejects.toThrow('environment');
+    await expect(adapter.setup(signal(), vi.fn(), noInput)).rejects.toThrow('environment');
     expect(run).not.toHaveBeenCalled();
   });
   it('bounds discovery and never returns unsupported raw output', async () => {
     const run: CliSetupProcess['run'] = async (_command, _args, signal, report) => {
-      report?.('secret unsupported prompt');
+      report?.('secret unsupported prompt', noStdin);
       await new Promise<void>((_resolve, reject) =>
         signal.addEventListener('abort', () => reject(new Error('secret')), { once: true }),
       );
@@ -92,7 +94,7 @@ describe('Codex connection setup', () => {
       environment: 'isolated',
       challengeTimeoutMs: 5,
     });
-    await expect(adapter.setup(signal(), vi.fn())).rejects.toThrow(
+    await expect(adapter.setup(signal(), vi.fn(), noInput)).rejects.toThrow(
       'supported device-code challenge in time',
     );
   });

@@ -151,4 +151,77 @@ describe('connection setup sessions', () => {
     expect(service.get(session.id)).toBeUndefined();
     expect(service.list()[0]?.session).toBeUndefined();
   });
+
+  describe('pasted code input', () => {
+    const codeChallenge = {
+      kind: 'code-input',
+      url: 'https://claude.ai/oauth/authorize?x',
+      label: 'Authorization code',
+    } as const;
+
+    it('delivers one validated code to the waiting adapter and clears the prompt', async () => {
+      let received = '';
+      const { service } = fixture(async (signal, report, input) => {
+        report({ phase: SetupPhase.AwaitingApproval, challenge: codeChallenge });
+        received = await input.receive(signal);
+      });
+      const session = await service.start('test', 'request');
+      await vi.waitFor(() => expect(service.get(session.id)?.challenge).toEqual(codeChallenge));
+      for (const bad of ['', '   ', 'two words', 'x'.repeat(1025), 'tab\there', 'new\nline'])
+        expect(() => service.submitInput(session.id, bad)).toThrow(ConnectionSetupError);
+      const after = service.submitInput(session.id, '  code#state \n');
+      expect(after.challenge).toBeUndefined();
+      expect(JSON.stringify(after)).not.toContain('code#state');
+      expect(() => service.submitInput(session.id, 'second')).toThrow('not waiting');
+      await vi.waitFor(() => expect(service.get(session.id)?.phase).toBe(SetupPhase.Succeeded));
+      expect(received).toBe('code#state');
+      expect(JSON.stringify(service.list())).not.toContain('code#state');
+    });
+
+    it('refuses input for other interactions, unknown sessions and cancelled setups', async () => {
+      const { service } = fixture(async (signal, report, input) => {
+        report({
+          phase: SetupPhase.AwaitingApproval,
+          challenge: { kind: 'browser-link', url: 'https://cursor.com/loginDeepControl' },
+        });
+        await input.receive(signal);
+      });
+      const session = await service.start('test', 'request');
+      await vi.waitFor(() => expect(service.get(session.id)?.challenge).toBeDefined());
+      expect(() => service.submitInput(session.id, 'code')).toThrow('not waiting');
+      expect(() => service.submitInput('missing', 'code')).toThrow('no longer available');
+      await service.cancel(session.id);
+      expect(() => service.submitInput(session.id, 'code')).toThrow(ConnectionSetupError);
+    });
+
+    it('does not retain a code that arrives before the adapter asks for it', async () => {
+      let ask!: () => void;
+      let received = '';
+      const { service } = fixture(async (signal, report, input) => {
+        report({ phase: SetupPhase.AwaitingApproval, challenge: codeChallenge });
+        await new Promise<void>((resolve) => (ask = resolve));
+        received = await input.receive(signal);
+      });
+      const session = await service.start('test', 'request');
+      await vi.waitFor(() => expect(service.get(session.id)?.challenge).toBeDefined());
+      service.submitInput(session.id, 'early');
+      ask();
+      await vi.waitFor(() => expect(service.get(session.id)?.phase).toBe(SetupPhase.Succeeded));
+      expect(received).toBe('early');
+    });
+
+    it('releases a waiting adapter when the setup times out', async () => {
+      const { service, release } = fixture(
+        async (signal, report, input) => {
+          report({ phase: SetupPhase.AwaitingApproval, challenge: codeChallenge });
+          await input.receive(signal);
+        },
+        { timeoutMs: 20 },
+      );
+      const session = await service.start('test', 'request');
+      await vi.waitFor(() => expect(service.get(session.id)?.phase).toBe(SetupPhase.TimedOut));
+      await vi.waitFor(() => expect(release).toHaveBeenCalledOnce());
+      expect(service.get(session.id)?.challenge).toBeUndefined();
+    });
+  });
 });
