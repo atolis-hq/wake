@@ -45,14 +45,12 @@ function service(
   environment: NodeJS.ProcessEnv,
   fetchImplementation: typeof fetch,
   now = () => 1_000_000,
-  includeUnverified = false,
 ) {
   return createRunnerUsageService({
     now,
     readers: createRunnerUsageReaders({
       environment,
       homes: resolveCredentialHomes(environment),
-      includeUnverified,
       now,
       gateway: createUsageGateway({ fetch: fetchImplementation, now }),
     }),
@@ -291,7 +289,7 @@ describe('runner usage service', () => {
       if (url.includes('copilot_internal')) return json({ copilot_plan: 'pro' });
       return json({ rate_limit: { primary_window: { used_percent: 1 } } });
     }) as unknown as typeof fetch;
-    const reports = await service(env, fetchFake, undefined, true).list();
+    const reports = await service(env, fetchFake).list();
     expect(seen).toHaveLength(3);
     for (const id of ['codex-cli', 'cursor-cli', 'copilot-cli'])
       expect(byId(reports, id)).toMatchObject({ state: RunnerUsageState.Available });

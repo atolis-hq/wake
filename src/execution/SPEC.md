@@ -334,9 +334,11 @@ and do not change `RunnerPaused`/`resumeAt`. Readers receive credential homes
 resolved in Bootstrap, never refresh tokens, and report a closed
 `RunnerUsageUnavailableReason` rather than zero. Local-file outcomes are not cached;
 provider calls use a 15 s timeout and a per-credential (hash-keyed) back-off on 429
-honouring `Retry-After`; forced refresh keeps a 30 s minimum gap. Cursor and Copilot
-credential layouts are unprobed, so their readers are disabled by default
-(`includeUnverified`) and report `unsupported` without any request.
+honouring `Retry-After`; forced refresh keeps a 30 s minimum gap. The Claude, Codex,
+Cursor and Copilot readers are unverified against a live login (fixtures and prior art
+only) and fail closed: any HTTP error, auth failure or unexpected shape reports
+`unavailable` for that runner without throwing. Antigravity is `unsupported`. A live
+probe per provider is a follow-up for a human reviewer.
 
 ## Task 27B synchronization (2026-08-02)
 

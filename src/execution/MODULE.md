@@ -42,7 +42,8 @@ report a closed `RunnerUsageUnavailableReason` instead of a zero. The service ke
 in-memory 10 minute cache; the gateway applies a 15 s timeout and a per-credential
 (SHA-256 keyed) back-off on 429 honouring `Retry-After`. Readings are not events or
 projections and do not affect `RunnerPaused`/`resumeAt`. They live here because
-`connections` owns no provider protocols or credentials.
+`connections` owns no provider protocols or credentials. The Claude, Codex, Cursor and
+Copilot readers are unverified against a live login and fail closed to `unavailable`.
 ## Configuration
 Uses strict root `transcripts`: opt-in `enabled` defaults to `false` and
 non-negative `retentionMs` defaults to `86400000` (24 hours).
