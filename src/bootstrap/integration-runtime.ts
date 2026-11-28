@@ -27,6 +27,7 @@ import {
   createWorkCancellationPolicy,
   hasOpenWorkCapacity,
   readOpenWorkItemIds,
+  reconcileDelegatedWorkConclusions,
   selectControlEvent,
   triggerInvocationProjection,
   triggerInvocationStream,
@@ -466,6 +467,18 @@ export async function composeIntegrationRuntime(
       observeMemory(memoryProfile, 'runner.maintenance', async () => {
         const step = <T>(name: string, operation: () => Promise<T>) =>
           observeMemory(memoryProfile, `runner.maintenance.${name}`, operation);
+        await step('delegated-conclusions', () =>
+          reconcileDelegatedWorkConclusions(
+            input.work,
+            createWorkCancellationPolicy(
+              input.work,
+              input.orchestration,
+              input.execution,
+              input.clock,
+              input.ids,
+            ),
+          ),
+        );
         await step('merged-waits', recoverMergedWaits);
         await step('watches', () => watchReconciler.reconcileOnce());
         await step('artifacts', () => artifacts.reconcileOnce());

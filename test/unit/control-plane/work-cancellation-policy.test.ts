@@ -1,6 +1,12 @@
+import { correlationId, EventActorKind } from '@atolis-hq/eventing';
+import { InMemoryEventJournal } from '@atolis-hq/eventing/memory';
 import { describe, expect, it } from 'vitest';
-import { createWorkCancellationPolicy } from '../../../src/control-plane/index.js';
+import {
+  createWorkCancellationPolicy,
+  reconcileDelegatedWorkConclusions,
+} from '../../../src/control-plane/index.js';
 import type { WorkItemId, WorkItemView } from '../../../src/work/index.js';
+import { createWorkService } from '../../../src/work/index.js';
 import { workId } from '../../support/identities.js';
 
 class FakeClock {
@@ -20,6 +26,7 @@ function fakeWorkPort() {
   const calls: { method: 'close' | 'cancel'; workItemId: WorkItemId; reason: string }[] = [];
   return {
     calls,
+    list: async () => [],
     async close(workItemId: WorkItemId, reason: string) {
       calls.push({ method: 'close', workItemId, reason });
       return { workItemId, state: 'closed' } as unknown as WorkItemView;
@@ -179,4 +186,174 @@ it('cancels every descendant Run and watch while leaving unrelated roots alone',
     'child',
     'child-watch',
   ]);
+});
+
+describe('delegated conclusions', () => {
+  function fixture() {
+    const items = new Map<WorkItemId, WorkItemView>();
+
+    function add(name: string, parent?: string, state: WorkItemView['state'] = 'open') {
+      const parentItem = parent === undefined ? undefined : items.get(workId(parent))!;
+      const item: WorkItemView = {
+        workItemId: workId(name),
+        objective: name,
+        state,
+        tags: [],
+        autoApprovalGranted: false,
+        relatedWorkItems: [],
+        ...(parentItem === undefined
+          ? {}
+          : {
+              delegation: {
+                parentWorkItemId: parentItem.workItemId,
+                rootWorkItemId: parentItem.delegation?.rootWorkItemId ?? parentItem.workItemId,
+                ancestors: [...(parentItem.delegation?.ancestors ?? []), parentItem.workItemId],
+              },
+            }),
+      };
+      items.set(item.workItemId, item);
+      return item;
+    }
+
+    let fail: WorkItemId | undefined;
+    const calls: WorkItemId[] = [];
+
+    async function change(id: WorkItemId, state: WorkItemView['state']) {
+      if (id === fail) throw new Error('injected failure');
+      const item = items.get(id)!;
+      if (item.state !== 'open') throw new Error('already concluded');
+      calls.push(id);
+      const updated = { ...item, state };
+      items.set(id, updated);
+      return updated;
+    }
+
+    const work = {
+      list: async () => [...items.values()],
+      get: async (id: WorkItemId) => items.get(id) ?? null,
+      close: async (id: WorkItemId) => change(id, 'closed'),
+      cancel: async (id: WorkItemId) => change(id, 'cancelled'),
+    };
+    const execution = fakeExecutionPort();
+    const orchestration = fakeOrchestrationPort([
+      { workflowInstanceId: 'active-child', workItemId: workId('idle') },
+      { workflowInstanceId: 'blocked-child', workItemId: workId('nested') },
+    ]);
+    const policy = createWorkCancellationPolicy(
+      work,
+      orchestration,
+      execution,
+      new FakeClock(),
+      new SequentialIds(),
+    );
+    return {
+      add,
+      items,
+      work,
+      policy,
+      execution,
+      orchestration,
+      calls,
+      failAt: (id?: WorkItemId) => {
+        fail = id;
+      },
+    };
+  }
+
+  it.each(['closed', 'cancelled'] as const)(
+    'cascades %s through nested idle and workflow children',
+    async (state) => {
+      const f = fixture();
+      f.add('root');
+      f.add('idle', 'root');
+      f.add('nested', 'idle');
+      f.add('terminal', 'root', 'cancelled');
+      f.add('other');
+      f.add('untouched', 'other');
+      if (state === 'closed') await f.policy.closeWork(workId('root'), 'original reason');
+      else await f.policy.cancelWork(workId('root'), 'original reason');
+      expect(f.execution.cancelled[0]).toEqual({
+        workflowInstanceIds: ['active-child', 'blocked-child'],
+        reason: state === 'closed' ? 'work-closed' : 'work-cancelled',
+      });
+      expect(f.orchestration.blocked.map((entry) => entry.workflowInstanceId)).toContain(
+        'active-child',
+      );
+      expect(f.items.get(workId('idle'))?.state).toBe(state);
+      expect(f.items.get(workId('nested'))?.state).toBe(state);
+      expect(f.items.get(workId('terminal'))?.state).toBe('cancelled');
+      expect(f.items.get(workId('untouched'))?.state).toBe('open');
+    },
+  );
+
+  it.each(['closed', 'cancelled'] as const)(
+    'recovers a partial %s cascade and isolates failures',
+    async (state) => {
+      const f = fixture();
+      f.add('root');
+      f.add('first', 'root');
+      f.add('failed', 'root');
+      f.add('nested', 'failed');
+      f.add('independent', 'root');
+      f.failAt(workId('failed'));
+      const conclude = state === 'closed' ? f.policy.closeWork : f.policy.cancelWork;
+      await expect(conclude(workId('root'), 'reason')).rejects.toThrow('injected failure');
+      expect(f.items.get(workId('root'))?.state).toBe(state);
+      await expect(reconcileDelegatedWorkConclusions(f.work, f.policy)).rejects.toThrow(
+        'Delegated work conclusions failed',
+      );
+      expect(f.items.get(workId('independent'))?.state).toBe(state);
+      expect(f.items.get(workId('nested'))?.state).toBe('open');
+      f.failAt();
+      await reconcileDelegatedWorkConclusions(f.work, f.policy);
+      expect(f.items.get(workId('nested'))?.state).toBe(state);
+      expect(f.calls.filter((id) => id === workId('root'))).toHaveLength(1);
+      await reconcileDelegatedWorkConclusions(f.work, f.policy);
+    },
+  );
+
+  it('maintenance leaves children under open parents untouched', async () => {
+    const f = fixture();
+    f.add('root');
+    f.add('child', 'root');
+    await reconcileDelegatedWorkConclusions(f.work, f.policy);
+    expect(f.calls).toEqual([]);
+  });
+});
+
+it('discovers idle descendants from authoritative Work state after restarting the service', async () => {
+  const clock = new FakeClock();
+  const journal = new InMemoryEventJournal(clock);
+  const work = createWorkService(journal);
+  const root = workId('durable-root');
+  const child = workId('durable-child');
+  const context = {
+    commandId: 'create-root',
+    correlationId: correlationId('test'),
+    occurredAt: clock.now().toISOString(),
+    actor: { kind: EventActorKind.System, id: 'test' },
+  };
+  await work.create({ workItemId: root, objective: 'root' }, context);
+  // Initialise the index before later writes, including a write from another service.
+  expect(await work.list()).toHaveLength(1);
+  await createWorkService(journal).create(
+    {
+      workItemId: child,
+      objective: 'idle child',
+      delegation: { parentWorkItemId: root, rootWorkItemId: root, ancestors: [root] },
+    },
+    { ...context, commandId: 'create-child' },
+  );
+  await work.close(root, 'interrupted cascade', { ...context, commandId: 'close-root' });
+  const restarted = createWorkService(journal);
+  const policy = createWorkCancellationPolicy(
+    restarted,
+    fakeOrchestrationPort([]),
+    fakeExecutionPort(),
+    clock,
+    new SequentialIds(),
+  );
+  await reconcileDelegatedWorkConclusions(restarted, policy);
+  expect((await work.get(child))?.state).toBe('closed');
+  expect(await work.list()).toHaveLength(2);
 });

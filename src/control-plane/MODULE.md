@@ -99,3 +99,10 @@ admission, excluding frozen and deleted work. Other hidden outcomes stay retaine
 The public operator Run recovery adapter supplies authoritative execution evidence
 to Orchestration's retry command and the Work API; ordinary routed-stage retry
 selection keeps its existing precedence.
+
+Work conclusion also concludes open delegated descendants recursively. Active
+execution follows the existing ancestor-triggered cancellation policy; it is not
+deferred. Runner maintenance recovers open children of terminal direct parents,
+with at most 100 candidate conclusions per pass. Independent failures are
+collected and surfaced after the pass, leaving failed candidates for later retry.
+Already-terminal children retain their outcome.
