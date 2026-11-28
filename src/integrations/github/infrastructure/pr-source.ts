@@ -90,6 +90,7 @@ export async function pullRequestEventsFor(
         evidence,
       );
       return {
+        failures: [...(evidence.failures ?? []), ...(changedFiles.failures ?? [])],
         complete: evidence.complete && changedFiles.complete,
         draft: pullRequestObservation({
           repository: input.repository,
@@ -103,6 +104,7 @@ export async function pullRequestEventsFor(
     },
   );
   return {
+    failures: results.flatMap((result) => result.failures),
     drafts: results.map((result) => result.draft),
     succeeded: true,
     complete: results.every((result) => result.complete),

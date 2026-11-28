@@ -1,10 +1,12 @@
 import type { CheckpointStore } from '@atolis-hq/eventing';
 import type { AdapterId } from '../../contracts/identifiers.js';
 import type { GitHubAdapterEventData } from '../contracts/events.js';
+import type { PollFailure } from './poll-health.js';
 
 export const minimumPollOverlapMs = 5 * 60_000;
 
 export interface PollBatch {
+  readonly failures?: readonly PollFailure[];
   readonly drafts: readonly GitHubAdapterEventData[];
   readonly succeeded: boolean;
   readonly complete: boolean;
@@ -12,6 +14,7 @@ export interface PollBatch {
 
 export function mergeBatches(batches: readonly PollBatch[]): PollBatch {
   return {
+    failures: batches.flatMap((batch) => batch.failures ?? []),
     drafts: batches.flatMap((batch) => batch.drafts),
     succeeded: batches.every((batch) => batch.succeeded),
     complete: batches.every((batch) => batch.complete),
@@ -103,7 +106,7 @@ export function reportPartialPollFailure(
 }
 
 // Names the failure class, not its message: provider errors can echo request details.
-function failureSummary(reason: unknown): string {
+export function failureSummary(reason: unknown): string {
   if (!(reason instanceof Error)) return 'unknown error';
   const status = 'status' in reason && typeof reason.status === 'number' ? ` ${reason.status}` : '';
   return `${reason.name}${status}`;

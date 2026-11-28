@@ -275,7 +275,7 @@ function applyPollStall(
   const silentMs = nowMs - lastProgressAt;
   const thresholdMs = intervalMs * POLL_STALL_INTERVALS;
   if (silentMs <= thresholdMs) return check;
-  const stalled = `stalled: no successful poll for ${Math.round(silentMs / 1000)}s (threshold ${Math.round(thresholdMs / 1000)}s)`;
+  const stalled = `stalled: no complete poll for ${Math.round(silentMs / 1000)}s (threshold ${Math.round(thresholdMs / 1000)}s)`;
   return {
     ...check,
     status: 'degraded',

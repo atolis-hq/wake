@@ -4,8 +4,10 @@ import type {
   GitHubWorkflowRunPayload,
 } from '../contracts/payloads.js';
 import type { TestedCommit } from './check-execution.js';
+import { pollFailure, type PollFailure } from './poll-health.js';
 
 export interface CheckEvidence {
+  readonly failures?: readonly PollFailure[];
   readonly available: boolean;
   readonly complete: boolean;
   readonly checkRuns: readonly GitHubCheckRunPayload[];
@@ -13,6 +15,7 @@ export interface CheckEvidence {
 }
 
 export interface ChangedFiles {
+  readonly failures?: readonly PollFailure[];
   readonly files: readonly string[] | undefined;
   readonly complete: boolean;
 }
@@ -82,8 +85,14 @@ export async function readCheckEvidence(
       checkRuns,
       statuses,
     };
-  } catch {
-    return { available: false, complete: false, checkRuns: [], statuses: [] };
+  } catch (error) {
+    return {
+      available: false,
+      complete: false,
+      checkRuns: [],
+      statuses: [],
+      failures: [pollFailure(error)],
+    };
   }
 }
 
@@ -97,7 +106,7 @@ async function readChangedFiles(
   try {
     const files = await client.listPullRequestFiles(owner, repo, pullNumber, maxResults);
     return { files, complete: files.length < maxResults };
-  } catch {
-    return { files: undefined, complete: false };
+  } catch (error) {
+    return { files: undefined, complete: false, failures: [pollFailure(error)] };
   }
 }
