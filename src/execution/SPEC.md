@@ -326,6 +326,17 @@ sequence; it does not construct envelope metadata or a processor host.
   policy above. They do not make it safe to delete an active or ambiguous
   Run's workspace, infer ownership from a directory name, or clean up by age.
 
+## Runner usage readings
+
+Execution owns a `RunnerUsageReader` port (one adapter per CLI) and an in-memory
+`RunnerUsageService`. Readings are live observations, never events or projections,
+and do not change `RunnerPaused`/`resumeAt`. Readers receive credential homes
+resolved in Bootstrap, never refresh tokens, and report a closed
+`RunnerUsageUnavailableReason` rather than zero. Local-file outcomes are not cached;
+provider calls use a 15 s timeout and a per-credential (hash-keyed) back-off on 429
+honouring `Retry-After`. Cursor and Copilot credential layouts are unverified and
+degrade to `unsupported`.
+
 ## Task 27B synchronization (2026-08-02)
 
 Unknown recovery inspection is recorded as a countable ambiguity observation while a Run remains recoverable. At the configured bound, the Run becomes escalated/ambiguous and its owning workflow is blocked. Only an operator may resolve an escalated Run, by appending the normal succeeded or failed result with operator provenance; concurrent resolution is first-write-wins. A branch workspace lease records its branch when available so provider verification can compare agent artifacts to the actual execution branch. Claude CLI forwarding includes configured `maxTurns` and non-empty `allowedTools`.

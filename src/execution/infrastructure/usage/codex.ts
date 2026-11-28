@@ -13,7 +13,6 @@ import {
   expiredAt,
   jwtExpiryMs,
   loadCredential,
-  resolveUsageHomes,
   titleCase,
   windowFrom,
   type UsageReaderOptions,
@@ -29,13 +28,10 @@ export function createCodexUsageReader(options: UsageReaderOptions): RunnerUsage
     async read(signal) {
       if (anySet(options.environment, ['OPENAI_API_KEY', 'CODEX_API_KEY']))
         return unavailable(Reason.Unsupported);
-      const credential = await loadCredential(
-        join(resolveUsageHomes(options.environment).codex, 'auth.json'),
-        (value) => {
-          const tokens = asRecord(asRecord(value)?.tokens);
-          return tokens ? { token: asString(tokens.access_token), extra: tokens } : undefined;
-        },
-      );
+      const credential = await loadCredential(join(options.homes.codex, 'auth.json'), (value) => {
+        const tokens = asRecord(asRecord(value)?.tokens);
+        return tokens ? { token: asString(tokens.access_token), extra: tokens } : undefined;
+      });
       if (!credential.ok) return credential.reading;
       const expired = expiredAt(jwtExpiryMs(credential.token), now());
       if (expired) return expired;

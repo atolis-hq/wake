@@ -206,7 +206,14 @@ from the same credential home as setup. They never refresh tokens. When no readi
 exists the row says why instead of showing zero: not connected, login expired
 (reconnect), login rejected (reconnect), provider rate-limiting (with the retry
 time), or not available (unsupported tool, an environment API key, Antigravity, or
-an unrecognised response). Readings are cached in memory for ten minutes; a 429
+an unrecognised response). Cursor and Copilot read credential files whose layout is
+not yet verified against a real login, so a missing login there shows "not
+available" rather than "not connected". Usage is shown beside each connection under
+Configuration only; the Health "Runner availability" tab does not show it. A
+window above 100 percent is shown as full. Readings are cached in memory for ten
+minutes, except that local-file outcomes (not connected, expired, not available)
+are never cached and a rejected login is cached for one minute, so a reconnect
+shows immediately. A 429
 backs off per credential (keyed by a hash) for `Retry-After`, or 15 minutes, and
 forced refresh respects it. Readings are never written to the event journal and
 existing quota-pause behaviour is unchanged.

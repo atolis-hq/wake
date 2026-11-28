@@ -37,7 +37,7 @@ Maintenance keys include the output name so one child can retain several PR bran
 
 Runner usage: `RunnerUsageReader` (`contracts/runner-usage.ts`) is a port for live
 provider quota readings, one adapter per CLI under `infrastructure/usage/`. Readers
-resolve the same credential homes as Connections setup, never refresh tokens, and
+receive credential homes resolved once in Bootstrap (shared with Connections setup), never refresh tokens, and
 report a closed `RunnerUsageUnavailableReason` instead of a zero. The service keeps an
 in-memory 10 minute cache; the gateway applies a 15 s timeout and a per-credential
 (SHA-256 keyed) back-off on 429 honouring `Retry-After`. Readings are not events or

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveCredentialHomes } from '../../../src/bootstrap/connection-setup.js';
 import {
   RunnerUsageState,
   RunnerUsageUnavailableReason,
@@ -49,6 +50,7 @@ function service(
     now,
     readers: createRunnerUsageReaders({
       environment,
+      homes: resolveCredentialHomes(environment),
       now,
       gateway: createUsageGateway({ fetch: fetchImplementation, now }),
     }),
@@ -155,11 +157,38 @@ describe('runner usage service', () => {
     const reports = await service(env, fetchFake).list();
     expect(byId(reports, 'claude-cli')).toMatchObject({ state: RunnerUsageState.Available });
     expect(byId(reports, 'codex-cli')).toMatchObject({ reason: 'not-connected' });
-    expect(byId(reports, 'cursor-cli')).toMatchObject({ reason: 'not-connected' });
-    expect(byId(reports, 'copilot-cli')).toMatchObject({ reason: 'not-connected' });
+    // Cursor and Copilot credential layouts are unverified, so absence is never "not connected".
+    expect(byId(reports, 'cursor-cli')).toMatchObject({ reason: 'unsupported' });
+    expect(byId(reports, 'copilot-cli')).toMatchObject({ reason: 'unsupported' });
     expect(byId(reports, 'antigravity-cli')).toMatchObject({ reason: 'unsupported' });
     expect(fetchFake).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(reports)).not.toContain(SECRET);
+  });
+
+  it('shows a reconnect immediately instead of caching local not-connected results', async () => {
+    const env = await home({});
+    const fetchFake = vi.fn(async () => json(claudeFixture)) as unknown as typeof fetch;
+    const usage = service(env, fetchFake);
+    expect(byId(await usage.list(), 'claude-cli')).toMatchObject({ reason: 'not-connected' });
+    const dir = join(env.HOME!, '.claude');
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, '.credentials.json'),
+      JSON.stringify({ claudeAiOauth: { accessToken: SECRET } }),
+    );
+    expect(byId(await usage.list(), 'claude-cli')).toMatchObject({
+      state: RunnerUsageState.Available,
+    });
+  });
+
+  it('shows an exhausted window above 100 percent as full', () => {
+    const reading = parseClaudeUsage({
+      five_hour: { utilization: 130, resets_at: '2026-11-28T20:00:00Z' },
+    });
+    expect(reading).toMatchObject({
+      state: RunnerUsageState.Available,
+      windows: [{ percentUsed: 100 }],
+    });
   });
 
   it('serves the cache within the TTL and re-reads on refresh', async () => {

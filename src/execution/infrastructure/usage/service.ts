@@ -1,4 +1,5 @@
 import {
+  RunnerUsageState,
   RunnerUsageUnavailableReason,
   type RunnerUsageReader,
   type RunnerUsageReport,
@@ -7,6 +8,7 @@ import {
 import { unavailable } from './gateway.js';
 
 export const runnerUsageTtlMs = 10 * 60_000;
+const rejectedTtlMs = 60_000;
 
 /**
  * Live, in-memory readings. Reads are lazy: a fresh cache entry makes no provider
@@ -22,9 +24,26 @@ export function createRunnerUsageService(options: {
   const cache = new Map<string, { readonly at: number; readonly report: RunnerUsageReport }>();
   const inflight = new Map<string, Promise<RunnerUsageReport>>();
 
+  // Local-file outcomes cost no provider call, so they are never cached: a reconnect must show
+  // immediately. A rejected login is cached only briefly for the same reason.
+  function ttlFor(report: RunnerUsageReport): number {
+    if (report.state !== RunnerUsageState.Unavailable) return ttl;
+    switch (report.reason) {
+      case RunnerUsageUnavailableReason.NotConnected:
+      case RunnerUsageUnavailableReason.Expired:
+      case RunnerUsageUnavailableReason.Unsupported:
+        return 0;
+      case RunnerUsageUnavailableReason.Rejected:
+        return Math.min(ttl, rejectedTtlMs);
+      default:
+        return ttl;
+    }
+  }
+
   function load(reader: RunnerUsageReader, force: boolean): Promise<RunnerUsageReport> {
     const cached = cache.get(reader.connectionId);
-    if (cached && !force && now() - cached.at < ttl) return Promise.resolve(cached.report);
+    if (cached && !force && now() - cached.at < ttlFor(cached.report))
+      return Promise.resolve(cached.report);
     const running = inflight.get(reader.connectionId);
     if (running) return running;
     const started = (async (): Promise<RunnerUsageReport> => {

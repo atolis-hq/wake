@@ -35,13 +35,14 @@ export function connectionSetup(root: CompositionRoot) {
 const usageServices = new WeakMap<CompositionRoot, RunnerUsageService>();
 
 /** Usage readers use the same runtime home as setup, so they read what Connections wrote. */
-export function createRunnerUsage(options: {
+function createRunnerUsage(options: {
   readonly environment: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
 }) {
   return createRunnerUsageService({
     readers: createRunnerUsageReaders({
       environment: options.environment,
+      homes: resolveCredentialHomes(options.environment),
       gateway: createUsageGateway(options.fetch ? { fetch: options.fetch } : {}),
     }),
   });
@@ -56,16 +57,36 @@ export function runnerUsage(root: CompositionRoot) {
   return service;
 }
 
+/** Single source of CLI credential directories for Connections setup and usage readers. */
+export function resolveCredentialHomes(environment: NodeJS.ProcessEnv) {
+  const home = environment.HOME ?? homedir();
+  const configHome = environment.XDG_CONFIG_HOME || join(home, '.config');
+  return {
+    home,
+    gh: resolve(environment.GH_CONFIG_DIR || join(configHome, 'gh')),
+    claude: resolve(environment.CLAUDE_CONFIG_DIR || join(home, '.claude')),
+    codex: resolve(environment.CODEX_HOME || join(home, '.codex')),
+    copilot: resolve(environment.COPILOT_HOME || join(home, '.copilot')),
+    cursor: resolve(join(configHome, 'cursor')),
+    antigravity: resolve(join(home, '.gemini', 'antigravity-cli')),
+  };
+}
+
 /** Credentials use the current runtime home, including when UI is sandbox-delegated. */
 export function createConnectionSetup(options: {
   readonly environment: NodeJS.ProcessEnv;
   readonly process?: CliSetupProcess;
 }) {
   const environment = { ...options.environment };
-  const home = environment.HOME ?? homedir();
-  const config = resolve(
-    environment.GH_CONFIG_DIR || join(environment.XDG_CONFIG_HOME || join(home, '.config'), 'gh'),
-  );
+  const {
+    home,
+    gh: config,
+    claude: claudeHome,
+    codex: codexHome,
+    copilot: copilotHome,
+    cursor: cursorHome,
+    antigravity: antigravityHome,
+  } = resolveCredentialHomes(environment);
   const setupProcess = options.process ?? createSetupProcess(environment);
   const runtime = `${environment.HOME === '/home/wake' ? 'Sandbox' : 'Current runtime'} (${home})`;
   const adapter = createConnectionAdapter({
@@ -74,11 +95,6 @@ export function createConnectionSetup(options: {
     environmentVariables: environment,
   });
   const common = { process: setupProcess, environment: runtime, environmentVariables: environment };
-  const codexHome = resolve(environment.CODEX_HOME || join(home, '.codex'));
-  const copilotHome = resolve(environment.COPILOT_HOME || join(home, '.copilot'));
-  const claudeHome = resolve(environment.CLAUDE_CONFIG_DIR || join(home, '.claude'));
-  const cursorHome = resolve(join(environment.XDG_CONFIG_HOME || join(home, '.config'), 'cursor'));
-  const antigravityHome = resolve(join(home, '.gemini', 'antigravity-cli'));
   // Each adapter is paired with the directory whose lock serialises its credential store.
   const registered = [
     [adapter, config],

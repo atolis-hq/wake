@@ -8,7 +8,6 @@ import {
   expiredAt,
   jwtExpiryMs,
   loadCredential,
-  resolveUsageHomes,
   type UsageReaderOptions,
 } from './common.js';
 import { asIsoTime, asNumber, asRecord, asString, unavailable } from './gateway.js';
@@ -20,11 +19,15 @@ export function createCursorUsageReader(options: UsageReaderOptions): RunnerUsag
     async read(signal) {
       if (anySet(options.environment, ['CURSOR_API_KEY'])) return unavailable(Reason.Unsupported);
       // Desktop sqlite stores are not read; only the CLI's auth.json is.
-      const credential = await loadCredential(
-        join(resolveUsageHomes(options.environment).cursor, 'auth.json'),
-        (value) => ({ token: asString(asRecord(value)?.accessToken), extra: undefined }),
-      );
-      if (!credential.ok) return credential.reading;
+      const credential = await loadCredential(join(options.homes.cursor, 'auth.json'), (value) => ({
+        token: asString(asRecord(value)?.accessToken),
+        extra: undefined,
+      }));
+      // The auth.json layout is unverified, so a missing token must not claim "not connected".
+      if (!credential.ok)
+        return credential.reading.reason === Reason.NotConnected
+          ? unavailable(Reason.Unsupported)
+          : credential.reading;
       const expired = expiredAt(jwtExpiryMs(credential.token), now());
       if (expired) return expired;
       const result = await options.gateway.request({

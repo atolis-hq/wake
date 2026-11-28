@@ -11,7 +11,6 @@ import {
   available,
   expiredAt,
   loadCredential,
-  resolveUsageHomes,
   titleCase,
   windowFrom,
   type UsageReaderOptions,
@@ -27,7 +26,7 @@ export function createClaudeUsageReader(options: UsageReaderOptions): RunnerUsag
     async read(signal) {
       if (anySet(options.environment, environmentKeys)) return unavailable(Reason.Unsupported);
       const credential = await loadCredential(
-        join(resolveUsageHomes(options.environment).claude, '.credentials.json'),
+        join(options.homes.claude, '.credentials.json'),
         (value) => {
           const oauth = asRecord(asRecord(value)?.claudeAiOauth);
           return oauth ? { token: asString(oauth.accessToken), extra: oauth } : undefined;

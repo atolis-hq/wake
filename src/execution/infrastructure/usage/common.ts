@@ -1,5 +1,3 @@
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
 import {
   RunnerUsageState,
   RunnerUsageUnavailableReason,
@@ -19,8 +17,17 @@ import {
   type UsageGateway,
 } from './gateway.js';
 
+/** Credential directories, resolved once in bootstrap and shared with Connections setup. */
+export interface UsageCredentialHomes {
+  readonly claude: string;
+  readonly codex: string;
+  readonly copilot: string;
+  readonly cursor: string;
+}
+
 export interface UsageReaderOptions {
   readonly environment: NodeJS.ProcessEnv;
+  readonly homes: UsageCredentialHomes;
   readonly gateway: UsageGateway;
   readonly now?: () => number;
 }
@@ -29,18 +36,6 @@ export const Reason = RunnerUsageUnavailableReason;
 
 export const anySet = (environment: NodeJS.ProcessEnv, names: readonly string[]) =>
   names.some((name) => Boolean(environment[name]));
-
-/** Homes resolve exactly as Connections setup does, so readers see what setup wrote. */
-export function resolveUsageHomes(environment: NodeJS.ProcessEnv) {
-  const home = environment.HOME ?? homedir();
-  const config = environment.XDG_CONFIG_HOME || join(home, '.config');
-  return {
-    claude: resolve(environment.CLAUDE_CONFIG_DIR || join(home, '.claude')),
-    codex: resolve(environment.CODEX_HOME || join(home, '.codex')),
-    copilot: resolve(environment.COPILOT_HOME || join(home, '.copilot')),
-    cursor: resolve(join(config, 'cursor')),
-  };
-}
 
 export const available = (parts: {
   readonly plan?: string | undefined;
@@ -62,12 +57,13 @@ export function windowFrom(
   windowSeconds?: unknown,
 ): RunnerUsageWindow | undefined {
   const percentUsed = asNumber(used);
-  if (percentUsed === undefined || percentUsed < 0 || percentUsed > 100) return undefined;
+  if (percentUsed === undefined || percentUsed < 0) return undefined;
   const reset = asIsoTime(resetsAt);
   const seconds = asNumber(windowSeconds);
   return {
     label,
-    percentUsed,
+    // An exhausted window can report above 100; show it as full rather than dropping it.
+    percentUsed: Math.min(percentUsed, 100),
     ...(reset ? { resetsAt: reset } : {}),
     ...(seconds && seconds > 0 ? { windowSeconds: seconds } : {}),
   };

@@ -187,6 +187,10 @@ metadata remain derived from the recorded envelope.
   response field defensively (an unknown or missing field throws) rather
   than trusting that the API and web packages were deployed from the same
   build.
+- `runnerUsage` on `ApiApplications` is optional and serves `GET /api/v1/runners/usage`
+  plus the `refresh` command. It returns live, unjournaled readings per configured
+  runner connection; the web client renders them beside each Connection under
+  Configuration (not in Health).
 - `board` and `status` capabilities on `ApiApplications` are optional; a
   runtime that does not compose them reports the corresponding route as
   unavailable rather than omitting it from routing.
