@@ -4,6 +4,7 @@ import { dispatchCommand } from './commands.js';
 import { dispatchConnection } from './connections.js';
 import { dispatchRead } from './read.js';
 import { problem } from './responses.js';
+import { dispatchRunnerUsage } from './runner-usage.js';
 
 export type {
   ApiApplications,
@@ -23,6 +24,8 @@ export function createApiDispatcher(applications: ApiApplications): ApiDispatche
       if (!url.pathname.startsWith('/api/')) return undefined;
       const connection = await dispatchConnection(applications, method, url, body);
       if (connection !== undefined) return connection;
+      const usage = await dispatchRunnerUsage(applications, method, url);
+      if (usage !== undefined) return usage;
       const response = await dispatchRead(applications, method, url, signal);
       if (response !== undefined) return response;
       if (method === 'POST') return dispatchCommand(applications, url, body);

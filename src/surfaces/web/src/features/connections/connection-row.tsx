@@ -2,9 +2,11 @@ import { faLink } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ConnectionStatusValue } from '../../../../api/contracts/connections.js';
 import type { ConnectionView } from '../../api/connection-decoders.js';
+import type { RunnerUsageView } from '../../api/usage-decoders.js';
 import { Button, StatusBadge } from '../../components/primitives.js';
 import styles from './connections.module.css';
 import { isSetupRunning, SetupPanel } from './setup-panel.js';
+import { UsagePanel } from './usage-panel.js';
 
 const statusLabels = {
   [ConnectionStatusValue.Unknown]: 'Not checked',
@@ -21,7 +23,9 @@ export function ConnectionRow({
   connection,
   pending,
   command,
+  usage,
 }: {
+  readonly usage?: RunnerUsageView | undefined;
   readonly connection: ConnectionView;
   readonly pending: boolean;
   readonly command: (input: ConnectionAction) => void;
@@ -85,6 +89,7 @@ export function ConnectionRow({
         )}
       </div>
       {connection.setupDetail && <p className={styles.managed}>{connection.setupDetail}</p>}
+      {usage && <UsagePanel usage={usage} />}
       {connection.session && (
         <SetupPanel
           key={connection.session.id}

@@ -34,6 +34,16 @@ Maintenance keys include the output name so one child can retain several PR bran
 
 ## Public contracts
 `index.ts` is the only public entry.
+
+Runner usage: `RunnerUsageReader` (`contracts/runner-usage.ts`) is a port for live
+provider quota readings, one adapter per CLI under `infrastructure/usage/`. Readers
+receive credential homes resolved once in Bootstrap (shared with Connections setup), never refresh tokens, and
+report a closed `RunnerUsageUnavailableReason` instead of a zero. The service keeps an
+in-memory 10 minute cache; the gateway applies a 15 s timeout and a per-credential
+(SHA-256 keyed) back-off on 429 honouring `Retry-After`. Readings are not events or
+projections and do not affect `RunnerPaused`/`resumeAt`. They live here because
+`connections` owns no provider protocols or credentials. The Claude, Codex, Cursor and
+Copilot readers are unverified against a live login and fail closed to `unavailable`.
 ## Configuration
 Uses strict root `transcripts`: opt-in `enabled` defaults to `false` and
 non-negative `retentionMs` defaults to `86400000` (24 hours).

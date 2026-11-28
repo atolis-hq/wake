@@ -192,6 +192,34 @@ removed when setup settles.
 Server restarts lose setup sessions: check the connection before retrying. Runner
 resumption is a separate operator action.
 
+### Provider usage
+
+Each connection row also shows live usage for the CLI where the provider exposes
+it: percent used and reset time per window (Claude session, weekly and per-model
+weekly; Codex windows, with the length taken from the response), spend balances
+(Cursor plan usage in USD, Codex credits) and detail rows (Copilot plan and quota
+reset date). The data comes from `GET /api/v1/runners/usage`; `POST
+/api/v1/runners/usage/commands/refresh` forces a re-read.
+
+Usage readers are unofficial, may change or disappear, and read the saved login
+from the same credential home as setup. They never refresh tokens. When no reading
+exists the row says why instead of showing zero: not connected, login expired
+(reconnect), login rejected (reconnect), provider rate-limiting (with the retry
+time), or not available (unsupported tool, an environment API key, Antigravity, or
+an unrecognised response). The Claude, Codex, Cursor and Copilot readers are
+**unverified against a live login**: credential layouts and response shapes come from
+fixtures and prior art, and a human should probe each provider as a follow-up. They
+fail closed, so any HTTP error, auth failure or unexpected shape shows "not available"
+for that tool only. A forced refresh within 30 seconds of the last reading is answered
+from that reading. Usage is shown beside each connection under Configuration only; the Health "Runner availability" tab does not show it. A
+window above 100 percent is shown as full. Readings are cached in memory for ten
+minutes, except that local-file outcomes (not connected, expired, not available)
+are never cached and a rejected login is cached for one minute, so a reconnect
+shows immediately. A 429
+backs off per credential (keyed by a hash) for `Retry-After`, or 15 minutes, and
+forced refresh respects it. Readings are never written to the event journal and
+existing quota-pause behaviour is unchanged.
+
 Web and terminal setup serialize mutation using .wake-setup.lock in the effective
 credential directory: GitHub uses GH_CONFIG_DIR, or XDG_CONFIG_HOME/gh, or
 ~/.config/gh; Codex uses CODEX_HOME or ~/.codex; Claude uses CLAUDE_CONFIG_DIR or ~/.claude; Cursor

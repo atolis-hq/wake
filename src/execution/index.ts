@@ -97,3 +97,11 @@ export { createCodexConnectionAdapter } from './infrastructure/connections/codex
 export { createCopilotConnectionAdapter } from './infrastructure/connections/copilot.js';
 
 export { createCursorConnectionAdapter } from './infrastructure/connections/cursor.js';
+
+export * from './contracts/runner-usage.js';
+
+export { createUsageGateway } from './infrastructure/usage/gateway.js';
+
+export { createRunnerUsageReaders } from './infrastructure/usage/readers.js';
+
+export { createRunnerUsageService } from './infrastructure/usage/service.js';
