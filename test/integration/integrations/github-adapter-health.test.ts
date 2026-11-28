@@ -75,7 +75,7 @@ describe('GitHub adapter write health', () => {
       provider.recordPollFailure!(new Error('Poll lock is held by another process'));
       vi.advanceTimersByTime(3 * 60_000 * 10);
       expect(poll().status).toBe('degraded');
-      expect(poll().detail).toMatch(/stalled: no successful poll/);
+      expect(poll().detail).toMatch(/stalled: no complete poll/);
     } finally {
       vi.useRealTimers();
     }

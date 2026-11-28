@@ -615,6 +615,7 @@ it('preserves the watermark when a mixed top-level result has an invalid timesta
 });
 
 it('preserves the watermark when a nested comment read reaches its result cap', async () => {
+  const health = createGitHubAdapterHealthRegistry([{ owner: 'atolis-hq', repo: 'wake-test' }]);
   const saved: Array<readonly [string, number]> = [];
   const source = createGitHubSource(
     gitHubConfigSchema.parse({
@@ -635,6 +636,7 @@ it('preserves the watermark when a nested comment read reaches its result cap', 
     undefined,
     undefined,
     {
+      health,
       checkpoints: {
         async load() {
           return Date.parse('2026-08-16T19:22:00.000Z');
@@ -651,6 +653,16 @@ it('preserves the watermark when a nested comment read reaches its result cap', 
   await source.markPollPersisted?.();
 
   expect(saved).toEqual([]);
+  expect(health.snapshotAll().find((check) => check.channel === 'poll')).toMatchObject({
+    successCount: 0,
+    failureCount: 1,
+  });
+  expect(
+    health.snapshotAll().find((check) => check.channel === 'poll:issue-comments')?.detail,
+  ).toContain('0/1');
+  expect(health.snapshotAll().find((check) => check.channel === 'poll:issues')?.detail).toContain(
+    '1/1',
+  );
 });
 
 it('preserves the watermark when pull-request check evidence reaches its result cap', async () => {
@@ -1107,4 +1119,90 @@ it('reads no journal rows for unchanged pull requests on repeat polls', async ()
   expect((await poll()).appended).toBe(0);
   // Only the event this process just appended is read back, once.
   expect(rows).toBeLessThanOrEqual(changed.appended);
+});
+
+it('reports failed polls and recovers on a complete quiet poll', async () => {
+  const registry = createGitHubAdapterHealthRegistry([{ owner: 'org', repo: 'repo' }]);
+  let fail = true;
+  const source = createGitHubSource(
+    gitHubConfigSchema.parse({
+      enabled: true,
+      token: 'token',
+      repositories: [{ owner: 'org', repo: 'repo' }],
+    }),
+    {
+      ...fakeClient({ issues: [], issueComments: {} }),
+      async listIssues() {
+        if (fail) throw Object.assign(new Error('sensitive'), { status: 503 });
+        return [];
+      },
+    },
+    undefined,
+    undefined,
+    { health: registry },
+  );
+  for (let i = 0; i < 3; i++)
+    await source.poll(new AbortController().signal, { bypassInterval: true });
+  expect(registry.snapshotAll().find((c) => c.channel === 'poll')).toMatchObject({
+    status: 'degraded',
+    successCount: 0,
+    failureCount: 3,
+  });
+  fail = false;
+  await source.poll(new AbortController().signal, { bypassInterval: true });
+  expect(registry.snapshotAll().find((c) => c.channel === 'poll')).toMatchObject({
+    status: 'ok',
+    successCount: 1,
+    failureCount: 3,
+  });
+  expect(registry.snapshotAll().find((c) => c.channel === 'poll')?.detail).toContain('1/4');
+});
+
+it('advances the watermark after intermittent 5xx recovery without losing queued reads', async () => {
+  const saved: number[] = [];
+  const registry = createGitHubAdapterHealthRegistry([{ owner: 'org', repo: 'repo' }]);
+  let attempts = 0;
+  const client = fakeClient({
+    issues: [{ ...issue(5, 'issue'), updated_at: '2026-08-16T19:23:00.000Z' }],
+    issueComments: {},
+  });
+  const source = createGitHubSource(
+    gitHubConfigSchema.parse({
+      enabled: true,
+      token: 'token',
+      repositories: [{ owner: 'org', repo: 'repo' }],
+      polling: { maxConcurrent: 1 },
+    }),
+    {
+      ...client,
+      async listIssues(...args: Parameters<typeof client.listIssues>) {
+        attempts++;
+        if (attempts % 2 === 1) throw Object.assign(new Error('private request'), { status: 503 });
+        return client.listIssues(...args);
+      },
+    },
+    undefined,
+    undefined,
+    {
+      health: registry,
+      checkpoints: {
+        async load() {
+          return 0;
+        },
+        async save(_key, value) {
+          saved.push(value);
+        },
+        async reset() {},
+      },
+    },
+  );
+  for (let i = 0; i < 4; i++) {
+    await source.poll(new AbortController().signal, { bypassInterval: true });
+    await source.markPollPersisted?.();
+  }
+  expect(saved).toEqual([
+    Date.parse('2026-08-16T19:23:00.000Z'),
+    Date.parse('2026-08-16T19:23:00.000Z'),
+  ]);
+  expect(registry.snapshotAll().find((c) => c.channel === 'poll')?.detail).toContain('2/4');
 });

@@ -15,9 +15,8 @@ import {
 } from './comment-source.js';
 import { consecutivePullRequestObservations } from './consecutive-pr-observations.js';
 import { issueObservation } from './issue-source.js';
+import { pollCompletion } from './poll-completion.js';
 import {
-  batchesComplete,
-  batchesSucceeded,
   completedProviderWatermark,
   hasProviderTimestamp,
   loadWatermark,
@@ -186,7 +185,7 @@ async function pollRepository(input: {
     repo,
     since,
   });
-  reportRepositoryReadResults(context, health, issuesResult, pullRequestsResult);
+  reportRepositoryReadResults(context, issuesResult, pullRequestsResult);
   const returnedIssues = isFulfilled(issuesResult) ? issuesResult.value : [];
   const issues = returnedIssues.filter(hasProviderTimestamp);
   const returnedPullRequestPayloads = isFulfilled(pullRequestsResult)
@@ -209,7 +208,16 @@ async function pollRepository(input: {
     reviewCommentEventsFor(context, pullRequestPayloads),
     issueCommentEventsFor(context, [...issues, ...pullRequestPayloads], since),
   ]);
-  const nestedBatches = [pullRequests, reviews, reviewComments, issueComments];
+  signal.throwIfAborted();
+  health.recordPoll(
+    context.repository,
+    pollCompletion(issuesResult, pullRequestsResult, config.polling.maxPerRepo, {
+      pullRequests,
+      reviews,
+      reviewComments,
+      issueComments,
+    }),
+  );
   return {
     repository: context.repository,
     watermark: completedProviderWatermark({
@@ -219,14 +227,8 @@ async function pollRepository(input: {
       pullRequests: returnedPullRequestPayloads,
       topLevelSucceeded: isFulfilled(issuesResult) && isFulfilled(pullRequestsResult),
       topLevelTimestampsValid,
-      nestedBatches,
+      nestedBatches: [pullRequests, reviews, reviewComments, issueComments],
     }),
-    succeeded:
-      topLevelTimestampsValid &&
-      isFulfilled(issuesResult) &&
-      isFulfilled(pullRequestsResult) &&
-      batchesComplete(nestedBatches) &&
-      batchesSucceeded(nestedBatches),
     drafts: [
       ...issues
         .filter((issue) => issue.pull_request === undefined)
@@ -277,28 +279,24 @@ function fetchRepositoryItems(input: {
 
 function reportRepositoryReadResults(
   context: RepositoryPollContext,
-  health: GitHubAdapterHealthRegistry,
   issuesResult: PromiseSettledResult<Awaited<ReturnType<GitHubSourceClient['listIssues']>>>,
   pullRequestsResult: PromiseSettledResult<
     Awaited<ReturnType<GitHubSourceClient['listPullRequests']>>
   >,
 ): void {
-  reportRepositoryReadResult(context.repository, health, 'issues', issuesResult);
-  reportRepositoryReadResult(context.repository, health, 'pull requests', pullRequestsResult);
+  reportRepositoryReadResult(context.repository, 'issues', issuesResult);
+  reportRepositoryReadResult(context.repository, 'pull requests', pullRequestsResult);
 }
 
 function reportRepositoryReadResult(
   repository: string,
-  health: GitHubAdapterHealthRegistry,
   read: string,
   result: PromiseSettledResult<unknown>,
 ): void {
   if (isFulfilled(result)) {
-    health.recordSuccess(repository, 'poll');
     return;
   }
   reportPartialPollFailure(repository, read, result.reason);
-  health.recordFailure(repository, 'poll', result.reason);
 }
 
 function isFulfilled<Value>(

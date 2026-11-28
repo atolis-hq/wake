@@ -103,7 +103,7 @@ export function reportPartialPollFailure(
 }
 
 // Names the failure class, not its message: provider errors can echo request details.
-function failureSummary(reason: unknown): string {
+export function failureSummary(reason: unknown): string {
   if (!(reason instanceof Error)) return 'unknown error';
   const status = 'status' in reason && typeof reason.status === 'number' ? ` ${reason.status}` : '';
   return `${reason.name}${status}`;
