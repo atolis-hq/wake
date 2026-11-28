@@ -17,6 +17,17 @@ import {
   parseCursorOutput,
 } from '../../../src/execution/infrastructure/runners/cursor.js';
 
+// Verbatim `codex exec --json` turn.completed lines (codex-cli 0.162.1): a
+// fresh thread, then the same thread resumed once (cumulative snapshot).
+const codexFreshTurn =
+  '{"type":"turn.completed","usage":{"input_tokens":12182,"cached_input_tokens":10240,"cache_write_input_tokens":0,"output_tokens":5,"reasoning_output_tokens":0}}';
+const codexResumedTurn =
+  '{"type":"turn.completed","usage":{"input_tokens":24381,"cached_input_tokens":22272,"cache_write_input_tokens":0,"output_tokens":11,"reasoning_output_tokens":0}}';
+
+function codexTurn(usage: Record<string, number>): string {
+  return JSON.stringify({ type: 'turn.completed', usage });
+}
+
 describe('runProcess', () => {
   it.runIf(process.platform === 'linux')(
     'inspects durable identity across live, reused, and absent processes',
@@ -670,12 +681,12 @@ describe('cliRunner', () => {
           type: 'item.completed',
           item: { type: 'agent_message', text: 'codex answer' },
         }),
-        JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 19, output_tokens: 23 } }),
+        codexFreshTurn,
       ].join('\n'),
       expected: {
         output: 'codex answer',
         sessionId: 'codex-session',
-        tokenUsage: { input: 19, output: 23 },
+        tokenUsage: { input: 1942, output: 5, cacheRead: 10240, cacheWrite: 0 },
       },
     },
     {
@@ -701,67 +712,84 @@ describe('cliRunner', () => {
   );
 
   it('uses the final Codex turn usage snapshot instead of summing snapshots', () => {
-    const stdout = [
-      JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 19, output_tokens: 23 } }),
-      JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 29, output_tokens: 31 } }),
-    ].join('\n');
+    const stdout = [codexFreshTurn, codexResumedTurn].join('\n');
 
-    expect(parseCodexOutput(stdout)).toEqual({ tokenUsage: { input: 29, output: 31 } });
+    expect(parseCodexOutput(stdout)).toEqual({
+      tokenUsage: { input: 2109, output: 11, cacheRead: 22272, cacheWrite: 0 },
+    });
   });
 
-  it('subtracts the resumed Codex usage baseline from the final cumulative snapshot', () => {
-    const stdout = JSON.stringify({
-      type: 'turn.completed',
-      usage: {
-        input_tokens: 29,
-        output_tokens: 31,
-        input_tokens_details: { cached_tokens: 37, cache_creation_tokens: 41 },
-      },
+  it('reports Codex input net of cached tokens from a real fresh snapshot', () => {
+    expect(parseCodexOutput(codexFreshTurn)).toEqual({
+      tokenUsage: { input: 1942, output: 5, cacheRead: 10240, cacheWrite: 0 },
     });
+  });
+
+  it('subtracts the fresh run usage from a real resumed Codex snapshot', () => {
     const request = {
       runId: 'run-1',
       prompt: 'ship',
       allowedTools: [],
-      usageBaseline: { input: 19, output: 23, cacheRead: 29, cacheWrite: 31 },
+      usageBaseline: { input: 1942, output: 5, cacheRead: 10240, cacheWrite: 0 },
     };
 
-    expect(parseCodexOutput(stdout, request)).toEqual({
-      tokenUsage: { input: 10, output: 8, cacheRead: 8, cacheWrite: 10 },
+    expect(parseCodexOutput(codexResumedTurn, request)).toEqual({
+      tokenUsage: { input: 167, output: 6, cacheRead: 12032, cacheWrite: 0 },
     });
   });
 
-  it('reports the final Codex usage snapshot when resume history cannot provide a safe baseline', () => {
-    const stdout = JSON.stringify({
-      type: 'turn.completed',
-      usage: { input_tokens: 29, output_tokens: 31 },
+  it('nets cache writes out of Codex input as well as cache reads', () => {
+    const stdout = codexTurn({
+      input_tokens: 100,
+      cached_input_tokens: 30,
+      cache_write_input_tokens: 20,
+      output_tokens: 7,
     });
+
+    expect(parseCodexOutput(stdout)).toEqual({
+      tokenUsage: { input: 50, output: 7, cacheRead: 30, cacheWrite: 20 },
+    });
+  });
+
+  it('omits Codex token usage when cached tokens exceed the input count', () => {
+    const stdout = codexTurn({
+      input_tokens: 100,
+      cached_input_tokens: 101,
+      cache_write_input_tokens: 0,
+      output_tokens: 7,
+    });
+
+    expect(parseCodexOutput(stdout)).toEqual({});
+  });
+
+  it('reports the final Codex usage snapshot when resume history cannot provide a safe baseline', () => {
     const request = { runId: 'run-1', prompt: 'ship', allowedTools: [] };
 
-    expect(parseCodexOutput(stdout, request)).toEqual({ tokenUsage: { input: 29, output: 31 } });
+    expect(parseCodexOutput(codexFreshTurn, request)).toEqual({
+      tokenUsage: { input: 1942, output: 5, cacheRead: 10240, cacheWrite: 0 },
+    });
   });
 
   it.each([
     {
       name: 'a negative delta',
-      usage: { input_tokens: 18, output_tokens: 31, input_tokens_details: { cached_tokens: 37 } },
-      baseline: { input: 19, output: 23, cacheRead: 29 },
+      stdout: codexResumedTurn,
+      baseline: { input: 1942, output: 12, cacheRead: 10240, cacheWrite: 0 },
     },
     {
       name: 'a missing cache counter that exists in the baseline',
-      usage: { input_tokens: 29, output_tokens: 31 },
+      stdout: codexTurn({ input_tokens: 29, output_tokens: 31 }),
       baseline: { input: 19, output: 23, cacheRead: 29 },
     },
     {
       name: 'a negative baseline counter',
-      usage: { input_tokens: 29, output_tokens: 31 },
-      baseline: { input: -10, output: 23 },
+      stdout: codexFreshTurn,
+      baseline: { input: -10, output: 3 },
     },
-  ])('omits Codex token usage for $name', ({ usage, baseline }) => {
+  ])('omits Codex token usage for $name', ({ stdout, baseline }) => {
     const request = { runId: 'run-1', prompt: 'ship', allowedTools: [], usageBaseline: baseline };
 
-    expect(parseCodexOutput(JSON.stringify({ type: 'turn.completed', usage }), request)).toEqual(
-      {},
-    );
+    expect(parseCodexOutput(stdout, request)).toEqual({});
   });
 
   it.each([

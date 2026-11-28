@@ -68,7 +68,7 @@ initialized roots already include it.
 | Read-only workspace | Prompt/tool policy only | `--sandbox workspace-write` | `--mode ask` | `--excluded-tools=edit,create` (a guard, not a sandbox: shell commands can still write) |
 | Branch workspace | Prompt/tool policy only | `--sandbox danger-full-access` | `--force` | `--allow-all` |
 | Session id parsing | JSON `session_id` | JSONL `thread.started.thread_id` | JSON `session_id` | JSONL `result.sessionId` |
-| Token usage parsing | JSON `usage` and cost | JSONL `turn.completed.usage` | JSON `usage` | `--usage-output-file` `modelMetrics`, resume-baselined |
+| Token usage parsing | JSON `usage` and cost | JSONL `turn.completed.usage` (input net of cached tokens), resume-baselined | JSON `usage` | `--usage-output-file` `modelMetrics`, resume-baselined |
 | Trusted per-run Wake MCP | Yes (`--mcp-config`) | Yes (one-run `-c mcp_servers.*` override) | No; skipped for artifact-capable activity dispatch | Yes (`--additional-mcp-config`); fails the run if Copilot drops the server |
 
 `allowedTools` and `maxTurns` in a prompt template are therefore portable
