@@ -44,48 +44,62 @@ Follow reference adapters rather than copying their code wholesale.
 
 ### 2. Arrange safe probes before coding
 
+Start with probes that need no model calls: `--version`, `--help` and
+subcommand help, and listing the CLI's config or credential directories by file
+name only, never contents. Help output often settles which flags and per-run
+settings exist before any usage is spent.
+
 Ask the user before spending their subscription usage. Once authorized, use the
-cheapest model and tiny prompts in disposable workspaces. Record CLI version,
+cheapest model and tiny prompts in disposable workspaces with an isolated config
+directory, so probes do not alter the user's real CLI state. Record CLI version,
 invocation, stdout, stderr, exit code, and observed effects; keep real output
 verbatim as test fixtures, excluding secrets from committed evidence.
 
-A bring-your-own-provider environment with a local mock model server helped the
-Copilot resume/quota/MCP experiments. Mocks also hid shell writes in read-only
-mode, inclusive input tokens, silent MCP drops, and MCP spawn failures. Always
-do at least one real-service run each for fresh, resume, MCP, unauthenticated,
-and read-only behaviour. If authorization or access prevents a probe, record
-the gap explicitly; do not describe mock coverage as real-service verification.
+If the CLI can be pointed at a custom model endpoint, a local mock model server
+allows resume, quota, and MCP experiments without spending usage (it helped for
+Copilot). Mocks also hid real behaviour there: shell writes in read-only mode,
+inclusive input tokens, silent MCP drops, and MCP spawn failures. Always do at
+least one real-service run each for fresh, resume, MCP, unauthenticated, and
+read-only behaviour. If authorization or access prevents a probe, record the gap
+explicitly; do not describe mock coverage as real-service verification.
 
 ### 3. Probe the CLI contract and record the lessons
 
-Each item needs an observation and its consequence for the adapter:
+Existing CLIs differ. The examples under each item record what Claude, Codex, or
+Copilot did; they show what to check and are not predictions. Verify every item
+for the new CLI, and treat a real probe as authoritative where its documentation
+is thin or disagrees. Each item needs an observation and its consequence for the
+adapter:
 
 - **Headless invocation:** Wake spawns with stdin closed and no TTY. Match that
-  environment: `codex exec` waited at "Reading additional input from stdin"
-  until stdin was closed; use `< /dev/null` for manual probes.
+  environment for manual probes (`< /dev/null`). Example: `codex exec` waited at
+  "Reading additional input from stdin" until stdin was closed.
 - **Output shape:** distinguish single JSON from JSONL and locate the final
-  answer and session id. Copilot's JSON output mode is actually JSONL; names
-  alone are insufficient. Capture actual events verbatim for parser fixtures.
+  answer and session id. Example: Copilot's `--output-format json` emits JSONL,
+  so a format name alone is insufficient. Capture actual events verbatim for
+  parser fixtures.
 - **Prompt passing:** test a prompt starting with `-` so it cannot become an
-  option. Prefer the equals form where supported; Copilot uses `--prompt=<text>`.
-- **Resume:** establish the flag and where the session id comes from. Codex and
-  Copilot return cumulative usage snapshots on resume; subtract the supplied
-  baseline with `usageSinceBaseline`. Claude usage is per invocation. A failed
+  option. Prefer the equals form where supported (example: Copilot's `--prompt=<text>`).
+- **Resume:** establish the flag, where the session id comes from, and whether
+  usage on resume is a cumulative snapshot or per invocation. If cumulative,
+  subtract the supplied baseline with `usageSinceBaseline`. Examples: Codex and
+  Copilot report cumulative snapshots; Claude reports per invocation. A failed
   resume must not silently replay as a fresh run.
-- **Token semantics:** Wake sums input + output + cacheRead + cacheWrite.
-  Codex `input_tokens` and Copilot `inputTokens` include cached tokens: report
-  input net of cache reads and writes. Claude's `input_tokens` excludes cache.
-  Both Codex and Copilot adapters originally double counted cache. Codex even
-  read nonexistent nested fields, mirrored by its own wrong fixtures; real
-  Codex emits flat `cached_input_tokens` and `cache_write_input_tokens`.
-  Compare Wake's summed total with the CLI's own total using real output,
-  not fixtures you invented. Reasoning-token fields are assumed included in
-  output, not a separate counter; retain that uncertainty in verification.
-- **Exit zero without doing the work:** Copilot silently drops policy-blocked
-  or unspawnable MCP servers yet exits 0. Its loaded-server report lists them
-  absent or with `status: 'failed'` and an `error`; `rejectSuccessfulExit`
-  handles this. `unparsedSuccessFailure` handles no final assistant message.
-  Deliberately try a nonexistent MCP command, an unauthenticated run, and a
+- **Token semantics:** Wake sums input + output + cacheRead + cacheWrite, so
+  establish whether the CLI's input count already includes cached tokens; if it
+  does, report input net of cache reads and writes. Take field names from real
+  output, never from documentation or assumption. Examples: Codex and Copilot
+  include cached tokens in input and Claude does not; real Codex emits flat
+  `cached_input_tokens` and `cache_write_input_tokens`. Compare Wake's summed
+  total with the CLI's own total using real output, not fixtures you invented.
+  Reasoning-token fields are assumed included in output, not a separate counter;
+  retain that uncertainty in verification.
+- **Exit zero without doing the work:** find out whether the CLI can exit 0
+  without doing what Wake required, and which of its own output signals it.
+  `rejectSuccessfulExit` handles a signalled failure; `unparsedSuccessFailure`
+  handles no final answer. Example: Copilot silently drops policy-blocked or
+  unspawnable MCP servers yet exits 0; its loaded-server report lists them absent
+  or with `status: 'failed'` and an `error`. Deliberately try a nonexistent MCP command, an unauthenticated run, and a
   denied permission. Look for permission soft-deny behaviour, not just exits.
 - **Authentication:** determine headless login, file versus keyring credentials,
   and unauthenticated exit code/stderr. `wake sandbox setup` runs login
@@ -93,15 +107,15 @@ Each item needs an observation and its consequence for the adapter:
   Auth pausing from #1057 is Claude-only today; other adapters report plain
   `process-exit` failures with the CLI's message. Do not assume common pausing.
 - **Quota/rate limit:** classify only structured error events, never regex over
-  agent prose, and never auth/policy errors as quota. Copilot's structured error
-  categories distinguish these. If a real quota error cannot safely be captured,
+  agent prose, and never auth/policy errors as quota. Example: Copilot's
+  structured error events carry a category that distinguishes these. If a real quota error cannot safely be captured,
   say so in the PR and ship without classification rather than guess a pattern.
 - **Read-only:** attempt a write in a disposable workspace and inspect the
-  filesystem. Copilot's `--excluded-tools` removes edit tools but its shell
-  still wrote a file. Claude and Codex do not enforce read-only at the CLI
-  either. Document the actual boundary; do not promise filesystem enforcement.
-- **Per-run MCP:** find a flag, a config file, or neither. Copilot injects it
-  with `--additional-mcp-config`. If only files work, write/remove a unique
+  filesystem. Example: Copilot's `--excluded-tools` removes edit tools but its
+  shell still wrote a file, and Claude and Codex do not enforce read-only at the
+  CLI either. Document the actual boundary; do not promise filesystem enforcement.
+- **Per-run MCP:** find a flag, a config file, or neither (example: Copilot takes
+  `--additional-mcp-config`). If only files work, write/remove a unique
   per-run file through `prepare`/`cleanup`. If neither works, omit
   `supportsEphemeralMcp`; such runners are skipped for artifact-capable activities.
 - **Controls and context:** verify model and effort flags, whether `AGENTS.md`
@@ -109,7 +123,7 @@ Each item needs an observation and its consequence for the adapter:
   do not infer capabilities from another CLI's similar-looking options.
 - **Installation:** establish npm global versus curl installer, installation
   under `/home/wake`, image-size impact, and disabling auto-update. The images
-  already use both installer styles; Copilot passes `--no-auto-update`.
+  already use both installer styles; Copilot's adapter passes `--no-auto-update`.
 
 ### 4. Implement the adapter and follow discovered touchpoint categories
 
