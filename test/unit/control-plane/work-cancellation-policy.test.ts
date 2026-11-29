@@ -2,6 +2,7 @@ import { correlationId, EventActorKind } from '@atolis-hq/eventing';
 import { InMemoryEventJournal } from '@atolis-hq/eventing/memory';
 import { describe, expect, it } from 'vitest';
 import {
+  createRunnerPipeline,
   createWorkCancellationPolicy,
   reconcileDelegatedWorkConclusions,
 } from '../../../src/control-plane/index.js';
@@ -221,6 +222,7 @@ describe('delegated conclusions', () => {
     async function change(id: WorkItemId, state: WorkItemView['state']) {
       if (id === fail) throw new Error('injected failure');
       const item = items.get(id)!;
+      if (item.deleted === true) throw new Error(`WorkItem ${id} is deleted`);
       if (item.state !== 'open') throw new Error('already concluded');
       calls.push(id);
       const updated = { ...item, state };
@@ -312,6 +314,41 @@ describe('delegated conclusions', () => {
     },
   );
 
+  it.each(['closed', 'cancelled'] as const)(
+    'skips deleted open children in %s recursive and recovery conclusions',
+    async (state) => {
+      const f = fixture();
+      f.add('root');
+      f.add('gone', 'root');
+      f.add('under-gone', 'gone');
+      f.add('sibling', 'root');
+      f.items.set(workId('gone'), { ...f.items.get(workId('gone'))!, deleted: true });
+      const conclude = state === 'closed' ? f.policy.closeWork : f.policy.cancelWork;
+      await conclude(workId('root'), 'reason');
+      expect(f.items.get(workId('gone'))?.state).toBe('open');
+      expect(f.items.get(workId('sibling'))?.state).toBe(state);
+      expect(f.items.get(workId('under-gone'))?.state).toBe(state);
+    },
+  );
+
+  it.each(['closed', 'cancelled'] as const)(
+    'recovery skips deleted open children of a %s parent without failing',
+    async (state) => {
+      const f = fixture();
+      f.add('root', undefined, state);
+      f.add('gone', 'root');
+      f.add('sibling', 'root');
+      f.add('under-gone', 'gone');
+      f.items.set(workId('gone'), { ...f.items.get(workId('gone'))!, deleted: true });
+      await reconcileDelegatedWorkConclusions(f.work, f.policy);
+      await reconcileDelegatedWorkConclusions(f.work, f.policy);
+      expect(f.calls).not.toContain(workId('gone'));
+      expect(f.items.get(workId('gone'))?.state).toBe('open');
+      expect(f.items.get(workId('sibling'))?.state).toBe(state);
+      expect(f.items.get(workId('under-gone'))?.state).toBe(state);
+    },
+  );
+
   it('maintenance leaves children under open parents untouched', async () => {
     const f = fixture();
     f.add('root');
@@ -357,3 +394,54 @@ it('discovers idle descendants from authoritative Work state after restarting th
   expect((await work.get(child))?.state).toBe('closed');
   expect(await work.list()).toHaveLength(2);
 });
+
+it.each(['close', 'cancel'] as const)(
+  'composed runner pipeline reaches delivery despite deleted open children of a %s-concluded parent',
+  async (conclusion) => {
+    const clock = new FakeClock();
+    const journal = new InMemoryEventJournal(clock);
+    const work = createWorkService(journal);
+    let n = 0;
+    const ctx = () => ({
+      commandId: 'cmd-' + n++,
+      correlationId: correlationId('test'),
+      occurredAt: clock.now().toISOString(),
+      actor: { kind: EventActorKind.System, id: 'test' },
+    });
+    const parent = workId('hist-parent');
+    await work.create({ workItemId: parent, objective: 'parent' }, ctx());
+    const delegation = { parentWorkItemId: parent, rootWorkItemId: parent, ancestors: [parent] };
+    const gone = [workId('hist-gone-1'), workId('hist-gone-2')];
+    const live = workId('hist-live');
+    for (const id of [...gone, live])
+      await work.create({ workItemId: id, objective: id, delegation }, ctx());
+    for (const id of gone) await work.delete(id, ctx());
+    // Simulate the interrupted cascade: only the parent was concluded.
+    await work[conclusion](parent, 'historical', ctx());
+
+    const policy = createWorkCancellationPolicy(
+      work,
+      fakeOrchestrationPort([]),
+      fakeExecutionPort(),
+      clock,
+      new SequentialIds(),
+    );
+    const pendingIntents = ['pr.merge'];
+    const delivered: string[] = [];
+    const pipeline = createRunnerPipeline({
+      runTriggers: async () => {},
+      maintain: () => reconcileDelegatedWorkConclusions(work, policy),
+      deliver: async () => {
+        const intent = pendingIntents.shift();
+        if (intent !== undefined) delivered.push(intent);
+      },
+    });
+    await pipeline.run({} as never);
+    await pipeline.run({} as never);
+    expect(delivered).toEqual(['pr.merge']);
+    const state = conclusion === 'close' ? 'closed' : 'cancelled';
+    expect((await work.get(live))?.state).toBe(state);
+    for (const id of gone)
+      expect(await work.get(id)).toMatchObject({ state: 'open', deleted: true });
+  },
+);

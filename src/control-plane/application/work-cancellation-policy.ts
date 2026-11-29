@@ -115,7 +115,7 @@ export async function reconcileDelegatedWorkConclusions(
   policy: WorkConclusionPolicy,
 ): Promise<void> {
   const candidates = (await work.list())
-    .filter((item) => item.state === WorkStatus.Open && item.delegation !== undefined)
+    .filter((item) => isConcludable(item) && item.delegation !== undefined)
     .sort((a, b) => a.delegation!.ancestors.length - b.delegation!.ancestors.length);
   const failures: unknown[] = [];
   let attempted = 0;
@@ -123,8 +123,8 @@ export async function reconcileDelegatedWorkConclusions(
     if (attempted >= 100) break;
     try {
       const child = await work.get(candidate.workItemId);
-      if (child?.state !== WorkStatus.Open || child.delegation === undefined) continue;
-      const parent = await work.get(child.delegation.parentWorkItemId);
+      if (child === null || !isConcludable(child) || child.delegation === undefined) continue;
+      const parent = await nearestLiveAncestor(work, child);
       if (parent === null || parent.state === WorkStatus.Open) continue;
       attempted++;
       const reason = `parent ${parent.workItemId} is ${parent.state} (recovered conclusion)`;
@@ -146,8 +146,41 @@ function commandContext(clock: Clock, ids: IdGenerator, cause: string): CommandC
   };
 }
 
+/** Deleted identities reject every mutation, so they are never conclusion targets. */
+function isConcludable(item: WorkItemView): boolean {
+  return !item.deleted && item.state === WorkStatus.Open;
+}
+
+/** Deleted ancestors are transparent: the nearest non-deleted ancestor decides the outcome. */
+async function nearestLiveAncestor(
+  work: Required<Pick<WorkPort, 'get'>>,
+  child: WorkItemView,
+): Promise<WorkItemView | null> {
+  const seen = new Set<string>([child.workItemId]);
+  let id = child.delegation?.parentWorkItemId;
+  while (id !== undefined && !seen.has(id)) {
+    seen.add(id);
+    const ancestor = await work.get(id);
+    if (ancestor === null) return null;
+    if (!ancestor.deleted) return ancestor;
+    id = ancestor.delegation?.parentWorkItemId;
+  }
+  return null;
+}
+
+/** Concludable descendants of `parent`, walking through deleted intermediates. */
 async function openDelegatedChildren(work: WorkPort, parent: WorkItemId) {
-  return (await work.list()).filter(
-    (child) => child.state === WorkStatus.Open && child.delegation?.parentWorkItemId === parent,
-  );
+  const all = await work.list();
+  const result: WorkItemView[] = [];
+  const seen = new Set<string>([parent]);
+  const visit = (id: string): void => {
+    for (const child of all) {
+      if (child.delegation?.parentWorkItemId !== id || seen.has(child.workItemId)) continue;
+      seen.add(child.workItemId);
+      if (child.deleted) visit(child.workItemId);
+      else if (child.state === WorkStatus.Open) result.push(child);
+    }
+  };
+  visit(parent);
+  return result;
 }
