@@ -349,6 +349,28 @@ describe('delegated conclusions', () => {
     },
   );
 
+  it.each(['closed', 'cancelled'] as const)(
+    'recovery still concludes children of a %s parent that was deleted afterwards',
+    async (state) => {
+      const f = fixture();
+      f.add('root', undefined, state);
+      f.items.set(workId('root'), { ...f.items.get(workId('root'))!, deleted: true });
+      f.add('child', 'root');
+      await reconcileDelegatedWorkConclusions(f.work, f.policy);
+      expect(f.items.get(workId('child'))?.state).toBe(state);
+    },
+  );
+
+  it('recovery treats a deleted open ancestor as transparent', async () => {
+    const f = fixture();
+    f.add('root', undefined, 'cancelled');
+    f.add('middle', 'root');
+    f.items.set(workId('middle'), { ...f.items.get(workId('middle'))!, deleted: true });
+    f.add('leaf', 'middle');
+    await reconcileDelegatedWorkConclusions(f.work, f.policy);
+    expect(f.items.get(workId('leaf'))?.state).toBe('cancelled');
+  });
+
   it('maintenance leaves children under open parents untouched', async () => {
     const f = fixture();
     f.add('root');

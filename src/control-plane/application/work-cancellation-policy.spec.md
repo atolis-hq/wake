@@ -53,6 +53,16 @@ caller (see `integrations/application/work-conclusion.ts`'s
   already-final WorkItem, which stops the cascade before any Run or
   workflow is touched again.
 
+- Delegated descendants are cascaded recursively, and `reconcileDelegatedWorkConclusions`
+  repairs interrupted cascades. Only non-deleted, open items are conclusion
+  targets (Work rejects every mutation on a deleted identity); eligibility is
+  rechecked on the freshly loaded item. Deleted descendants are skipped but
+  still traversed so eligible descendants beneath them are concluded. For
+  recovery, a deleted ancestor that is still open is transparent (the nearest
+  other ancestor decides close versus cancel); a closed or cancelled ancestor
+  decides even if later deleted. Unexpected errors still aggregate into
+  `Delegated work conclusions failed`.
+
 ## Dependencies and system role
 
 - Work (dependency) — the `close`/`cancel` commands this cascade's first

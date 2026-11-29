@@ -151,7 +151,7 @@ function isConcludable(item: WorkItemView): boolean {
   return !item.deleted && item.state === WorkStatus.Open;
 }
 
-/** Deleted ancestors are transparent: the nearest non-deleted ancestor decides the outcome. */
+/** Deleted ancestors that are still open are transparent: the nearest other ancestor decides. */
 async function nearestLiveAncestor(
   work: Required<Pick<WorkPort, 'get'>>,
   child: WorkItemView,
@@ -162,7 +162,8 @@ async function nearestLiveAncestor(
     seen.add(id);
     const ancestor = await work.get(id);
     if (ancestor === null) return null;
-    if (!ancestor.deleted) return ancestor;
+    // A concluded ancestor still decides the outcome even if deleted afterwards.
+    if (!ancestor.deleted || ancestor.state !== WorkStatus.Open) return ancestor;
     id = ancestor.delegation?.parentWorkItemId;
   }
   return null;
