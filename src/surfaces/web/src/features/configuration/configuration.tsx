@@ -15,7 +15,7 @@ import {
 } from '../../components/primitives.js';
 import { ConnectionsPage } from '../connections/connections.js';
 import styles from '../features.module.css';
-import { WorkflowDiagramView } from '../workflow-diagram/workflow-diagram.js';
+import { WorkflowList } from '../workflows/workflows.js';
 
 export function ConfigurationPage() {
   const client = useApiClient();
@@ -34,10 +34,10 @@ export function ConfigurationPage() {
     refetchInterval: refreshPolicy.commands,
     enabled: tab === 'commands',
   });
-  const workflowDiagramsQuery = useQuery({
-    queryKey: queryKeys.workflowDiagrams.get(),
-    queryFn: ({ signal }) => client.workflowDiagrams.get(undefined, signal),
-    refetchInterval: refreshPolicy.workflowDiagrams,
+  const workflowsQuery = useQuery({
+    queryKey: queryKeys.workflows.list,
+    queryFn: ({ signal }) => client.workflows.list(signal),
+    refetchInterval: refreshPolicy.configuration,
     enabled: tab === 'workflows',
   });
   const webhooksQuery = useQuery({
@@ -75,7 +75,7 @@ export function ConfigurationPage() {
             void (tab === 'commands'
               ? commandsQuery.refetch()
               : tab === 'workflows'
-                ? workflowDiagramsQuery.refetch()
+                ? workflowsQuery.refetch()
                 : tab === 'webhooks'
                   ? webhooksQuery.refetch()
                   : configurationQuery.refetch())
@@ -255,23 +255,7 @@ export function ConfigurationPage() {
           className={styles.tabPanel}
         >
           {refreshControls}
-          {workflowDiagramsQuery.isPending ? (
-            <LoadingState label="Loading workflows" />
-          ) : workflowDiagramsQuery.error && !workflowDiagramsQuery.data ? (
-            <ErrorState
-              error={workflowDiagramsQuery.error}
-              retry={() => void workflowDiagramsQuery.refetch()}
-            />
-          ) : workflowDiagramsQuery.data?.data.diagrams.length === 0 ? (
-            <EmptyState>No workflows are configured</EmptyState>
-          ) : (
-            workflowDiagramsQuery.data?.data.diagrams.map((diagram) => (
-              <section aria-labelledby={`workflow-${diagram.id}`} key={diagram.id}>
-                <h2 id={`workflow-${diagram.id}`}>{diagram.label}</h2>
-                <WorkflowDiagramView diagram={diagram} />
-              </section>
-            ))
-          )}
+          <WorkflowList />
         </section>
       ) : (
         <section

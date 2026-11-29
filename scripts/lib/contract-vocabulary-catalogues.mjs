@@ -325,7 +325,10 @@ function registerObject(detail, object, initializer, rule, owner, registrations,
       column: character + 1,
       initializerStart: initializer.getStart(detail.source),
       initializerEnd: initializer.getEnd(),
-      ...(owner.endsWith('HealthStatus') ? { moduleScope: moduleScope(detail.path) } : {}),
+      // Short, generic values that other modules legitimately use as unrelated strings.
+      ...(owner.endsWith('HealthStatus') || owner.endsWith('WorkflowRole')
+        ? { moduleScope: moduleScope(detail.path) }
+        : {}),
     });
   }
 }

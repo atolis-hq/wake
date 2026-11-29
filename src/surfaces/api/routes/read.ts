@@ -78,8 +78,18 @@ async function readSingleton(
     case '/api/v1/workflow-diagrams':
       return readWorkflowDiagrams(applications, url);
     default:
-      return undefined;
+      return readWorkflowList(applications, url);
   }
+}
+
+async function readWorkflowList(
+  applications: ApiApplications,
+  url: URL,
+): Promise<ApiHttpResponse | undefined> {
+  if (url.pathname !== '/api/v1/workflows') return undefined;
+  return applications.workflows === undefined
+    ? unavailable('workflows')
+    : noQuery(url, async () => ok(await applications.workflows!.list()));
 }
 
 async function readWorkflowDiagrams(
@@ -163,6 +173,14 @@ async function readDetail(
   if (transcript !== undefined) return readTranscript(applications, transcript);
   const work = /^\/api\/v1\/work-items\/([^/]+)$/.exec(pathname)?.[1];
   if (work !== undefined) return readWork(applications, work);
+  const workflow = /^\/api\/v1\/workflows\/([^/]+)$/.exec(pathname)?.[1];
+  if (workflow !== undefined) {
+    const name = decodePathSegment(workflow);
+    if (name instanceof ApiPathError) return invalidPath(name.message);
+    return applications.workflows === undefined
+      ? unavailable('workflows')
+      : found(await applications.workflows.get(name));
+  }
   const run = /^\/api\/v1\/runs\/([^/]+)$/.exec(pathname)?.[1];
   return run === undefined ? undefined : readRun(applications, run);
 }

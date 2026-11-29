@@ -4,6 +4,7 @@ import {
   TransitionTargetKind,
   WorkflowStatus,
   type CompiledWorkflow,
+  type TransitionTarget,
   type WorkflowInstanceView,
 } from '../orchestration/index.js';
 import {
@@ -98,8 +99,14 @@ export function presentWorkflowDiagram(
     id: definition.name,
     label: title(definition.name),
     direction: 'left-to-right',
-    stages: Object.entries(definition.stages).map(([stageId]) => {
+    stages: Object.entries(definition.stages).map(([stageId, stageDefinition]) => {
       const children = childrenByStage.get(stageId) ?? [];
+      const closesWorkItem = Object.values(stageDefinition.on).some(
+        (route) =>
+          isConcluding(route.target) ||
+          (route.resourceTransitions ?? []).some((entry) => isConcluding(entry.target)) ||
+          (route.watchGates ?? []).some((gate) => isConcluding(gate.onRejectTarget)),
+      );
       const metrics = sumMetrics(children);
       const primaryStatus =
         overlay === undefined ? undefined : stageStatus(stageId, overlay.primary);
@@ -108,12 +115,16 @@ export function presentWorkflowDiagram(
         label: title(stageId),
         ...primaryStatus,
         ...metrics,
+        ...(closesWorkItem ? { closesWorkItem: true as const } : {}),
         children,
       };
     }),
     transitions: uniqueTransitions(transitions),
   };
 }
+
+const isConcluding = (target: TransitionTarget) =>
+  target.kind === TransitionTargetKind.Complete && target.concludesWork === true;
 
 export interface WorkflowDiagramOverlay {
   readonly primary: WorkflowInstanceView;

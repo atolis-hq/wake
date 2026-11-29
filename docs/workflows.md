@@ -171,6 +171,33 @@ Every `on.<outcome>` route requires `then`: another stage, `done`,
 | `resourceTransitions` | On `done` only, primary-PR facts that may advance the route instead of its watch gate. |
 | `concludesWork` | Required boolean with `then: done`; when the primary instance completes through this route, Wake also closes the WorkItem. Explicit `false` leaves the WorkItem untouched. |
 
+### Workflow role
+
+A workflow may declare `role: root | child` (default `root`). A `root` workflow
+is started directly by `orchestration.workflowSelectors`, a
+`controlPlane.triggers` entry, or `orchestration.default`; a `child` workflow is
+only launched by another workflow's `watches` or `delegation.workflows`. The role
+is distinct from the workflow-level `entry`, which names the first stage.
+
+```yaml
+workflows:
+  pr-review:
+    role: child
+    entry: review
+    stages: { ... }
+```
+
+- `root`: every `then: done` route needs an explicit `concludesWork`, as below.
+- `child`: `concludesWork` may be omitted on `then: done` and defaults to
+  `false`. An explicit `concludesWork: true` is a configuration error, because
+  the parent concludes the work.
+- A selector or trigger that names a `child` workflow is a configuration error.
+- `wake doctor` warns when a workflow launched by `watches` or delegation is not
+  marked `role: child`, and about orphans: a `root` workflow that is never
+  selected, triggered, the default, or launched, and a `child` that no workflow
+  launches. Roles are never inferred from references.
+- The "declared outcome has no route" warning is unchanged for both roles.
+
 `concludesWork: true` makes the final `done` conclude the WorkItem. The control
 plane closes it with the standard close policy after the instance is
 `completed`; the instance stays `completed`, and the close is a no-op if the

@@ -31,7 +31,7 @@ import {
   type PromptTemplate,
 } from '../execution/index.js';
 import { SystemClock, UlidIdGenerator } from '../kernel/index.js';
-import { OrchestrationEventType } from '../orchestration/index.js';
+import { OrchestrationEventType, analyseWorkflowReferences } from '../orchestration/index.js';
 import { ResourceCorrelationRole, resourceId } from '../resources/index.js';
 import {
   DockerProcessError,
@@ -1089,6 +1089,14 @@ async function doctorDiagnostics(root: DiagnosticRoot) {
       failures.push(`prompt template "${name}" is not readable: ${(error as Error).message}`);
     }
   }
+  notices.push(
+    ...analyseWorkflowReferences({
+      workflows: root.config.orchestration.workflows,
+      selectors: root.config.orchestration.workflowSelectors,
+      triggers: root.config.controlPlane.triggers,
+      defaultWorkflow: root.config.orchestration.default,
+    }).diagnostics.map((diagnostic) => `workflow role: ${diagnostic.message}`),
+  );
   notices.push(...runnerToolNotices(root.config, templates));
   await checkProviders(root, failures, notices);
   await checkMaintenanceLease(root, failures);

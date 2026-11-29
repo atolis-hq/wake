@@ -42,6 +42,7 @@ import { projectionMeta, sampledMeta } from './surface-api-metadata.js';
 import { projectionPage } from './surface-api-projection-pages.js';
 import { createTriggerApplications } from './surface-api-trigger-applications.js';
 import { createSurfaceWorkApplications } from './surface-api-work-applications.js';
+import { createWorkflowCatalogueApplications } from './surface-api-workflow-catalogue.js';
 import { createWorkflowDiagramApplications } from './surface-api-workflow-diagrams.js';
 import { UpdateMaintenancePhase, type UpdateMaintenanceState } from './update-maintenance-lease.js';
 import { wakeVersion } from './version.js';
@@ -62,6 +63,7 @@ export function createSurfaceApiApplications(
     resources: createResourceApplications(root, now),
     orchestration: createOrchestrationApplications(root, now),
     workflowDiagrams: createWorkflowDiagramApplications(root, now),
+    workflows: createWorkflowCatalogueApplications(root, now),
     execution: createExecutionApplications(root, now),
     events: createEventApplications(root, now),
     observability: createObservabilityApplications(root, now),

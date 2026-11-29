@@ -83,6 +83,37 @@ describe('API domain routes', () => {
     expect(requests).toEqual([undefined, 'wk_d29yay1kZW1v']);
   });
 
+  it('serves a name-and-role workflow list and per-workflow detail', async () => {
+    const dispatcher = createApiDispatcher({
+      ...applications(),
+      workflows: {
+        list: async () =>
+          resource({
+            workflows: [
+              { name: 'main', role: 'root' as const },
+              { name: 'review', role: 'child' as const },
+            ],
+          }),
+        get: async (name: string) => (name === 'review' ? resource({ name }) : undefined),
+      },
+    } as unknown as ApiApplications);
+
+    expect((await dispatcher.dispatch('GET', '/api/v1/workflows', undefined))?.body).toMatchObject({
+      data: {
+        workflows: [
+          { name: 'main', role: 'root' },
+          { name: 'review', role: 'child' },
+        ],
+      },
+    });
+    expect(
+      (await dispatcher.dispatch('GET', '/api/v1/workflows/review', undefined))?.body,
+    ).toMatchObject({ data: { name: 'review' } });
+    expect((await dispatcher.dispatch('GET', '/api/v1/workflows/missing', undefined))?.status).toBe(
+      404,
+    );
+  });
+
   it('reads a work item transcript group without exposing storage details', async () => {
     const key = 'wk_d29yay1kZW1v';
     const dispatcher = createApiDispatcher(

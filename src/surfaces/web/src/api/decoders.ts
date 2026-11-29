@@ -338,7 +338,7 @@ export const decodeWorkflowDiagrams: Decoder<WorkflowDiagramsResponse> = (value,
   return { diagrams: array(record.diagrams, child(path, 'diagrams'), decodeWorkflowDiagram) };
 };
 
-function decodeWorkflowDiagram(value: unknown, path = ''): WorkflowDiagramResponse {
+export function decodeWorkflowDiagram(value: unknown, path = ''): WorkflowDiagramResponse {
   const record = object(value, path);
   return {
     id: string(record.id, child(path, 'id')),
@@ -359,6 +359,7 @@ function decodeWorkflowDiagram(value: unknown, path = ''): WorkflowDiagramRespon
           };
         }),
         ...diagramOverlayFields(item, stagePath),
+        ...(item.closesWorkItem === true ? { closesWorkItem: true as const } : {}),
       };
     }),
     transitions: array(
