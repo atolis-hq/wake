@@ -1,15 +1,23 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import styles from './components.module.css';
 
+/** Compact page header: title, one muted line of context, and the page's main actions. */
 export const PageHeader = ({
   title,
+  description,
   actions,
 }: {
   readonly title?: string;
+  readonly description?: ReactNode;
   readonly actions?: ReactNode;
 }) => (
   <div className={styles.pageHeader}>
-    {title !== undefined && <h1>{title}</h1>}
+    {(title !== undefined || description !== undefined) && (
+      <div className={styles.pageHeaderText}>
+        {title !== undefined && <h1>{title}</h1>}
+        {description !== undefined && <p>{description}</p>}
+      </div>
+    )}
     {actions}
   </div>
 );
@@ -87,10 +95,4 @@ export const MutationFeedback = ({
   <div className={`${styles.live} ${styles.stale}`} role="status" aria-live="polite">
     {pending ? 'Command pending…' : message}
   </div>
-);
-export const JsonViewer = ({ value }: { readonly value: unknown }) => (
-  <details>
-    <summary>Structured details</summary>
-    <pre className={styles.json}>{JSON.stringify(value, null, 2)}</pre>
-  </details>
 );

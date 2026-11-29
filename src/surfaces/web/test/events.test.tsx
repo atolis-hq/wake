@@ -30,12 +30,12 @@ describe('event rows', () => {
     );
     const summary = screen.getByRole('button', { name: /work\.item\.transitioned/ });
     expect(summary.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByText(record.type)).toBeTruthy();
-    expect(screen.getByText('>')).toBeTruthy();
+    expect(summary.textContent).toContain(record.type);
     await user.click(summary);
-    expect(screen.getByText(/"nested": \{/)).toBeTruthy();
-    expect(screen.getByText(/"correlationId": "correlation-1"/)).toBeTruthy();
-    expect(screen.getByText('v')).toBeTruthy();
+    // JsonView splits the text into colour-coded spans, so assert on the whole code block.
+    const json = document.querySelector('pre code')?.textContent ?? '';
+    expect(json).toContain('"nested": {');
+    expect(json).toContain('"correlationId": "correlation-1"');
     expect(summary.getAttribute('aria-expanded')).toBe('true');
   });
 });

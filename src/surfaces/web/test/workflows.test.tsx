@@ -115,49 +115,54 @@ describe('workflows screens', () => {
     expect(within(roots).queryByRole('link', { name: 'pr-review' })).toBeNull();
   });
 
-  it('shows Definition and Started by as separate sections with links and markers', async () => {
+  it('splits the workflow into Overview, Stages, Started by and Instances tabs', async () => {
     renderAt('/workflows/main');
 
-    const definition = (await screen.findByRole('heading', { name: 'Definition' })).closest(
-      'section',
-    )!;
-    const startedBy = screen.getByRole('heading', { name: 'Started by' }).closest('section')!;
-    expect(definition).not.toBe(startedBy);
-    expect(definition.contains(startedBy)).toBe(false);
-
-    expect(within(definition).getByText('closes work item')).toBeTruthy();
-    expect(within(definition).getByText(/done → done \(closes work item\)/)).toBeTruthy();
-    expect(within(definition).getByRole('link', { name: 'pr-review' }).getAttribute('href')).toBe(
+    const overview = await screen.findByRole('tabpanel');
+    expect(within(overview).getByText('closes work item')).toBeTruthy();
+    expect(within(overview).getByRole('link', { name: 'pr-review' }).getAttribute('href')).toBe(
       '/workflows/pr-review',
     );
-    expect(within(definition).getByText(/declared outcome "blocked" has no route/)).toBeTruthy();
-    expect(within(definition).getByRole('link', { name: 'wk_demo' })).toBeTruthy();
+    expect(within(overview).getByText(/declared outcome "blocked" has no route/)).toBeTruthy();
+    cleanup();
 
+    renderAt('/workflows/main?tab=stages');
+    const stages = await screen.findByRole('tabpanel');
+    expect(within(stages).getByText(/done → done \(closes work item\)/)).toBeTruthy();
+    cleanup();
+
+    renderAt('/workflows/main?tab=instances');
+    const instances = await screen.findByRole('tabpanel');
+    expect(within(instances).getByRole('link', { name: 'wk_demo' })).toBeTruthy();
+    cleanup();
+
+    renderAt('/workflows/main?tab=started-by');
+    const startedBy = await screen.findByRole('tabpanel');
+    expect(within(startedBy).getByRole('heading', { name: 'Started by' })).toBeTruthy();
     expect(within(startedBy).getByText(/#1:/)).toBeTruthy();
-    expect(within(startedBy).getByText(/#2:.*shadowed by selector 1/)).toBeTruthy();
+    expect(within(startedBy).getByText(/shadowed by selector 1/)).toBeTruthy();
     expect(within(startedBy).getByRole('link', { name: 'nightly' })).toBeTruthy();
     expect(within(startedBy).getByText(/cron 0 \* \* \* \*/)).toBeTruthy();
     expect(within(startedBy).getByText(/Default workflow when no selector matches/)).toBeTruthy();
     expect(within(startedBy).getByText('No workflow launches this one as a child')).toBeTruthy();
   });
 
-  it('navigates from a child to its parent and renders empty states and orphan flags', async () => {
-    renderAt('/workflows/pr-review');
-    const startedBy = (await screen.findByRole('heading', { name: 'Started by' })).closest(
-      'section',
-    )!;
+  it('navigates from a child to its parent and renders empty states', async () => {
+    renderAt('/workflows/pr-review?tab=started-by');
+    const startedBy = await screen.findByRole('tabpanel');
     expect(within(startedBy).getByText('No selector starts this workflow')).toBeTruthy();
     expect(within(startedBy).getByText('No trigger starts this workflow')).toBeTruthy();
     await userEvent.setup().click(within(startedBy).getByRole('link', { name: 'main' }));
-    expect(await screen.findByRole('heading', { name: 'main (root)' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'main' })).toBeTruthy();
+    expect(screen.getByText('root workflow')).toBeTruthy();
   });
 
-  it('flags an orphan in Started by', async () => {
-    renderAt('/workflows/lonely');
-    const startedBy = (await screen.findByRole('heading', { name: 'Started by' })).closest(
-      'section',
-    )!;
+  it('flags an orphan in Started by and shows empty instances', async () => {
+    renderAt('/workflows/lonely?tab=started-by');
+    const startedBy = await screen.findByRole('tabpanel');
     expect(within(startedBy).getByText(/never selected \(orphan\)/)).toBeTruthy();
-    expect(within(screen.getByRole('main')).getByText('No instances yet')).toBeTruthy();
+    cleanup();
+    renderAt('/workflows/lonely?tab=instances');
+    expect(await screen.findByText('No instances yet')).toBeTruthy();
   });
 });

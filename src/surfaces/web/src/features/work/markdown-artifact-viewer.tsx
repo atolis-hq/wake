@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import { useApiClient } from '../../api/context.js';
 import { Button, ErrorState, LoadingState } from '../../components/primitives.js';
+import { Section } from '../../components/ui/index.js';
 import styles from './markdown-artifact-viewer.module.css';
 
 export function MarkdownArtifactViewer({
@@ -20,12 +21,17 @@ export function MarkdownArtifactViewer({
     retry: false,
   });
   return (
-    <div>
-      <Button variant="secondary" onClick={onClose}>
-        Back to artifacts
-      </Button>
-      <h2>{artifact.path}</h2>
-      <a href={artifact.href}>Download {artifact.path}</a>
+    <Section
+      title={artifact.path}
+      actions={
+        <div className={styles.viewerActions}>
+          <Button variant="secondary" onClick={onClose}>
+            Back to artifacts
+          </Button>
+          <a href={artifact.href}>Download {artifact.path}</a>
+        </div>
+      }
+    >
       {query.isPending ? (
         <LoadingState label="Loading artifact" />
       ) : query.isError ? (
@@ -35,6 +41,6 @@ export function MarkdownArtifactViewer({
           <Markdown skipHtml>{query.data}</Markdown>
         </article>
       )}
-    </div>
+    </Section>
   );
 }

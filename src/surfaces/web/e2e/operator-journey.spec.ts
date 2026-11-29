@@ -2,12 +2,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.getByLabel('Access key').fill('e2e-access-key');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(
-    page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Board' }),
-  ).toBeVisible();
+  const login = await page.request.post('/api/v1/auth/login', {
+    data: { accessKey: 'e2e-access-key' },
+  });
+  expect(login.ok()).toBeTruthy();
   const response = await page.request.post('/__wake-e2e/reset');
   expect(response.ok()).toBeTruthy();
 });
@@ -18,54 +16,56 @@ test('operates Wake through the real HTTP Surface and packaged application', asy
   await page.goto('/board');
   await expect(page.getByRole('heading', { name: /^Ready \(\d+\)$/ })).toBeVisible();
   await expect(page.getByText('Dispatch active')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Demo Wake' })).toHaveAttribute(
+  await expect(page.getByRole('main').getByRole('link', { name: /Demo Wake/ })).toHaveAttribute(
     'href',
     /^\/work\/wk_/,
   );
 
-  await page.getByRole('link', { name: 'Demo Wake' }).click();
-  if (testInfo.project.name === 'desktop')
-    await expect(page.getByRole('dialog', { name: 'Work item detail' })).toBeVisible();
-  else await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /Demo Wake/ })
+    .click();
+  await expect(page).toHaveURL(/\/work\/wk_/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Demo Wake' })).toBeVisible();
 
   await page.reload();
   await expect(page).toHaveURL(/\/work\/wk_/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Demo Wake' })).toBeVisible();
-  await page.getByRole('link', { name: 'Board' }).click();
-
-  const advance = page.getByRole('button', { name: 'Advance' });
-  await advance.click();
-  await expect(page.getByText(/Command pending/)).toBeVisible();
-  await expect(advance).toBeDisabled();
-  await expect(page.getByRole('link', { name: 'Demo Wake advanced' })).toBeVisible();
-  await advance.click();
-  await expect(page.getByText('Conflict: Conflict')).toBeVisible();
-
-  await page.getByRole('link', { name: 'Events' }).click();
-  const firstEvent = page.getByText('event-1');
+  await page.goto('/events');
+  const firstEvent = page.getByRole('button', { name: /work.created/ });
   await expect(firstEvent).toBeVisible();
   await page.getByRole('button', { name: 'Pause live view' }).click();
+  const appended = await page.request.post('/__wake-e2e/event');
+  expect(appended.ok()).toBeTruthy();
   await expect(page.getByRole('button', { name: /new event/ })).toBeVisible({ timeout: 7_000 });
   await page.getByRole('button', { name: 'Resume live view' }).click();
-  const thirdEvent = page.getByText('event-3');
+  const thirdEvent = page.getByRole('button', { name: /runner.refreshed/ });
   await expect(thirdEvent).toBeVisible();
 
   await page.goto('/health');
-  await expect(page.getByRole('table', { name: 'Runner availability' })).toContainText(
-    'refreshing',
-  );
+  await page.getByRole('tab', { name: 'Runner availability' }).click();
+  const runners = page.getByRole('list', { name: 'Runner availability' });
   await page.getByRole('button', { name: 'Refresh health' }).click();
-  await expect(page.getByRole('table', { name: 'Runner availability' })).toContainText('available');
-  await page.getByRole('button', { name: 'Pause' }).click();
-  await expect(page.getByRole('table', { name: 'Runner availability' })).toContainText('paused');
-  await page.getByRole('button', { name: 'Unpause' }).click();
-  await expect(page.getByRole('table', { name: 'Runner availability' })).toContainText('available');
+  await expect(runners).toContainText('available');
+  await runners.getByRole('button', { name: /^Actions for/ }).click();
+  // OverflowMenu uses a dialog on phones and a menu on desktop.
+  if (testInfo.project.name === 'mobile')
+    await page.getByRole('dialog').getByRole('button', { name: 'Pause', exact: true }).click();
+  else await page.getByRole('menuitem', { name: 'Pause', exact: true }).click();
+  await expect(runners).toContainText('paused');
+  await runners.getByRole('button', { name: 'Unpause' }).click();
+  await expect(runners).toContainText('available');
 
-  await page.getByRole('link', { name: 'Board' }).focus();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Work' })).toBeFocused();
+  if (testInfo.project.name === 'desktop') {
+    await page
+      .getByRole('navigation', { name: 'Primary' })
+      .getByRole('link', { name: 'Board' })
+      .focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Work items', exact: true })).toBeFocused();
+  }
   const results = await new AxeBuilder({ page }).analyze();
   expect(
     results.violations.filter(

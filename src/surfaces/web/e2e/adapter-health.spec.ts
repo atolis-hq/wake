@@ -40,50 +40,27 @@ for (const width of [360, 390, 1280]) {
       });
       await page.goto('/health');
       await page.getByRole('tab', { name: 'Adapter health' }).click();
-      const table = page.getByRole('table', { name: 'Adapter health' });
-      const rows = table.locator('tbody tr');
-      await expect(rows).toHaveCount(count);
+      const cards = page.getByRole('list', { name: 'Adapter health' }).getByRole('listitem');
+      await expect(cards).toHaveCount(count);
       for (const [index, adapter] of adapters.entries()) {
-        const row = rows.nth(index);
-        const values = [
+        const card = cards.nth(index);
+        await expect(card.getByRole('heading')).toHaveText(`${adapter.scope} · ${adapter.channel}`);
+        await expect(card).toContainText(adapter.adapter);
+        await expect(card).toContainText(adapter.status);
+        await expect(card.locator('dd')).toHaveText([
           adapter.adapter,
-          adapter.scope,
-          adapter.channel,
-          adapter.status,
           String(adapter.successCount),
           String(adapter.failureCount),
-          adapter.detail ?? '—',
-        ];
-        await expect(row.locator('td')).toHaveText(values);
-        for (const cell of await row.locator('td').all()) {
-          const bounds = await cell.boundingBox();
-          const rowBounds = await row.boundingBox();
-          expect(bounds).not.toBeNull();
-          expect(rowBounds).not.toBeNull();
-          if (width < 768) {
-            expect(bounds!.width).toBeGreaterThan(rowBounds!.width * 0.9);
-            expect(await cell.evaluate((element) => getComputedStyle(element).display)).toBe(
-              'grid',
-            );
-            expect(
-              await cell.evaluate((element) => getComputedStyle(element, '::before').content),
-            ).toBe(`"${await cell.getAttribute('data-label')}"`);
-          } else {
-            expect(await cell.evaluate((element) => getComputedStyle(element).display)).toBe(
-              'table-cell',
-            );
-          }
-          expect(
-            await cell.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
-          ).toBe(true);
+        ]);
+        if (adapter.detail !== undefined) {
+          await expect(card.getByText(adapter.detail)).toBeHidden();
+          await card.getByText('Details', { exact: true }).click();
+          await expect(card.getByText(adapter.detail)).toBeVisible();
         }
+        expect(
+          await card.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+        ).toBe(true);
       }
-      expect(
-        await table.evaluate((element) => {
-          const container = element.parentElement!;
-          return container.scrollWidth <= container.clientWidth + 1;
-        }),
-      ).toBe(true);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);

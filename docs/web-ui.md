@@ -93,18 +93,14 @@ configuration files; see [configuration](configuration.md) and
 ## Workflows
 
 Workflows (`/workflows`, also the Workflows tab of System) lists configured
-workflows grouped as **Root workflows** and **Child workflows** by their
-`role`, name only. Open one (`/workflows/<name>`) for two separate sections:
+workflows grouped as **Root workflows** and **Child workflows**, with role tags.
+Open one (`/workflows/<name>`) for four tabs:
 
-- **Definition**: the diagram (stages with a `concludesWork: true` route are
-  marked "closes work item"), entry stage, stages and routes, runner pool and
-  workspace mode, linked child workflows, configuration warnings, and recent
-  instances.
-- **Started by**: the `orchestration.workflowSelectors` that target it (with
-  position and any earlier selector with an identical match), the
-  `controlPlane.triggers` that target it, and the parent workflows that launch
-  it through `watches` or delegation. Orphans and role mismatches are flagged
-  here, the same ones `wake doctor` reports.
+- **Overview**: entry stage, stage count, linked child workflows, warning count,
+  configuration warnings and the workflow diagram. The visualisation is unchanged.
+- **Stages**: stage activities, runner pools, workspace modes and routes.
+- **Started by**: selectors, triggers and parent workflows with links.
+- **Instances**: recent work items and their status.
 
 ## Events
 
@@ -140,9 +136,10 @@ For development preview instructions, see [Developing Wake](development.md#devel
 Connections is a tab of the Config page (`/configuration?tab=connections`; the old
 `/connections` path redirects there) and has no sidebar link of its own.
 
-Connections are presented as compact settings rows showing the tool, execution
-environment, verified account, connection status, and individual actions. Active
-setup expands beneath its row with the current status, a Cancel action,
+Connections are presented as cards showing the tool, execution environment,
+verified account and connection status at the top right. Connect is a visible
+primary action; troubleshooting details expand on demand. Usage meters sit flat
+inside the card. Active setup appears inside the card with its current status, a Cancel action,
 a sign-in link and, for device-code flows, a copyable one-time code. Browser-link
 flows show the sign-in action without a code panel. Long URLs stay behind the
 button rather than filling the configuration screen.
@@ -248,3 +245,21 @@ A lock is never stolen merely because it is old. After an unclean termination,
 stop any surviving login process and confirm no setup is running before removing
 a stale lock. Another live setup must finish or be cancelled before retrying.
 Credentials and raw CLI output are not exposed through the session API.
+
+## Shared presentation
+
+Lists and details use compact headers with static descriptions. On tabbed pages,
+the page title and back link appear only on the first tab; other tabs introduce
+their content with section headings. Conversation keeps the space for messages.
+Short configured lists use cards, with status at the top right and secondary
+actions in an overflow menu. On phones the menu opens a bottom sheet. Long run
+lists use compact rows on phones; Work items reuse the board card. Desktop keeps
+the operational tables. JSON is syntax-coloured, does not wrap, scrolls
+horizontally and grows to its full height.
+
+Trigger details separate Overview, Invocations and Instructions. Instructions
+have a visible Edit action and Save/Cancel controls when editing. Connections
+use cards with flat usage meters, visible Connect actions and expandable details.
+
+For UI implementation and the development component gallery, see the
+[design guide](../src/surfaces/web/DESIGN.md).

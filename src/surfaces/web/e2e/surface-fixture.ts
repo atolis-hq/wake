@@ -19,7 +19,6 @@ const assetsRoot = resolve(process.cwd(), '../../../dist/src/surfaces/web-assets
 
 interface FixtureState {
   advanced: boolean;
-  eventsRead: number;
   runnersRead: number;
   runnerPaused: boolean;
   events: AuditEventResponse[];
@@ -186,9 +185,6 @@ const applications: ApiApplications = {
   },
   events: {
     async list(query) {
-      state.eventsRead += 1;
-      if (state.eventsRead === 2 && !state.events.some((item) => item.id === 'event-3'))
-        state.events.push(event(3, 'runner.refreshed'));
       const after = query.cursor?.position ?? 0;
       const items = state.events.filter((item) => item.position > after).slice(0, query.limit);
       return {
@@ -271,6 +267,10 @@ server.post('/__wake-e2e/reset', async () => {
   state = freshState();
   return { reset: true };
 });
+server.post('/__wake-e2e/event', async () => {
+  state.events.push(event(3, 'runner.refreshed'));
+  return { appended: true };
+});
 await server.listen({ port: 4319, host: '127.0.0.1' });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
@@ -279,7 +279,6 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
 function freshState(): FixtureState {
   return {
     advanced: false,
-    eventsRead: 0,
     runnersRead: 0,
     runnerPaused: false,
     events: [event(1, 'work.created')],

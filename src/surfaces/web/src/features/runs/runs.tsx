@@ -6,18 +6,25 @@ import { useApiClient } from '../../api/context.js';
 import { queryKeys } from '../../api/query-keys.js';
 import { refreshInterval, refreshPolicy } from '../../api/refresh-policy.js';
 import { CursorPagination, useCursorNavigation } from '../../components/cursor-pagination.js';
-import { DataTable } from '../../components/data-table.js';
 import { fmtCost, fmtDuration } from '../../components/format.js';
 import { LocalTime } from '../../components/local-time.js';
 import {
   EmptyState,
   ErrorState,
-  JsonViewer,
   LoadingState,
-  Panel,
+  PageHeader,
   StatusBadge,
 } from '../../components/primitives.js';
 import { TokenUsage } from '../../components/token-usage.js';
+import {
+  DataList,
+  DescriptionList,
+  DetailHeader,
+  Disclosure,
+  JsonView,
+  Section,
+  type DataListColumn,
+} from '../../components/ui/index.js';
 import styles from '../features.module.css';
 import markdownStyles from '../work/markdown-artifact-viewer.module.css';
 
@@ -31,6 +38,7 @@ export function RunsList() {
   });
   return (
     <>
+      <PageHeader title="Runs" description="Agent and system activity executions, newest first." />
       {query.isPending ? (
         <LoadingState label="Loading runs" />
       ) : query.error && !query.data ? (
@@ -38,12 +46,7 @@ export function RunsList() {
       ) : (query.data?.items.length ?? 0) === 0 ? (
         <EmptyState>No runs</EmptyState>
       ) : (
-        <DataTable
-          caption="Execution runs"
-          rows={query.data!.items}
-          rowKey={(run) => run.runId}
-          columns={runColumns}
-        />
+        <RunsDataList runs={query.data!.items} />
       )}
       {query.data && (
         <CursorPagination
@@ -55,23 +58,83 @@ export function RunsList() {
     </>
   );
 }
-export const runColumns = [
+/** Shared by the Runs page and a work item's Runs tab. */
+export function RunsDataList({ runs }: { readonly runs: readonly RunResponse[] }) {
+  return (
+    <DataList
+      caption="Execution runs"
+      rows={runs}
+      rowKey={(run) => run.runId}
+      columns={runListColumns}
+    />
+  );
+}
+const runListColumns: readonly DataListColumn<RunResponse>[] = [
   {
+    id: 'run',
     label: 'Run',
-    render: (run: RunResponse) => (
-      <Link to={`/runs/${encodeURIComponent(run.runId)}`}>{run.runId}</Link>
+    priority: 'primary',
+    render: (run) => (
+      <Link to={`/runs/${encodeURIComponent(run.runId)}`}>
+        {run.activity} · {run.stage ?? run.workflowName ?? run.runId}
+      </Link>
     ),
   },
-  { label: 'Activity', render: (run: RunResponse) => run.activity },
-  { label: 'Workflow', render: (run: RunResponse) => run.workflowName ?? '?' },
-  { label: 'Stage', render: (run: RunResponse) => run.stage ?? '?' },
-  { label: 'Runner', render: (run: RunResponse) => runnerLabel(run) },
-  { label: 'Status', render: (run: RunResponse) => runStatusLabel(run) },
-  { label: 'Started', render: (run: RunResponse) => <LocalTime value={run.startedAt} /> },
-  { label: 'Duration', render: (run: RunResponse) => runDuration(run) },
-  { label: 'Usage', render: (run: RunResponse) => <TokenUsage usage={run} /> },
-  { label: 'Cost', render: (run: RunResponse) => fmtCost(run.totalCostUsd) },
+  {
+    id: 'status',
+    label: 'Status',
+    priority: 'primary',
+    status: true,
+    render: (run) => <StatusBadge tone={runTone(run)}>{runStatusLabel(run)}</StatusBadge>,
+  },
+  {
+    id: 'started',
+    label: 'Started',
+    priority: 'primary',
+    render: (run) => <LocalTime value={run.startedAt} />,
+  },
+  {
+    id: 'cost',
+    label: 'Cost',
+    priority: 'secondary',
+    numeric: true,
+    render: (run) => fmtCost(run.totalCostUsd),
+  },
+  {
+    id: 'workflow',
+    label: 'Workflow',
+    priority: 'secondary',
+    render: (run) => run.workflowName ?? '?',
+  },
+  { id: 'runner', label: 'Runner', priority: 'secondary', render: (run) => runnerLabel(run) },
+  {
+    id: 'duration',
+    label: 'Duration',
+    priority: 'primary',
+    numeric: true,
+    render: (run) => runDuration(run),
+  },
+  {
+    id: 'usage',
+    label: 'Tokens',
+    priority: 'secondary',
+    numeric: true,
+    render: (run) => <TokenUsage usage={run} />,
+  },
+  {
+    id: 'runId',
+    label: 'Run ID',
+    priority: 'detail',
+    render: (run) => <code>{run.runId}</code>,
+  },
 ];
+function runTone(run: RunResponse): 'neutral' | 'good' | 'warning' | 'bad' {
+  const label = runStatusLabel(run).toLowerCase();
+  if (label === 'done') return 'good';
+  if (label === 'failed') return 'bad';
+  if (label === 'rejected' || label === 'blocked') return 'warning';
+  return 'neutral';
+}
 function runnerLabel(run: RunResponse): string {
   if (run.runnerName === undefined) return '?';
   return run.runnerModel === undefined ? run.runnerName : `${run.runnerName} (${run.runnerModel})`;
@@ -106,74 +169,97 @@ export function RunDetail() {
   });
   return (
     <>
-      <h2>{`Run ${runId}`}</h2>
+      <DetailHeader
+        back={{ to: '/runs', label: 'All runs' }}
+        title={
+          run.data
+            ? `${run.data.data.activity}${run.data.data.stage ? ' · ' + run.data.data.stage : ''}`
+            : 'Run'
+        }
+        description={<code>{runId}</code>}
+        badge={run.data && <StatusBadge>{runStatusLabel(run.data.data)}</StatusBadge>}
+      />
       {run.isPending ? (
         <LoadingState label="Loading run" />
       ) : run.error ? (
         <ErrorState error={run.error} retry={() => void run.refetch()} />
       ) : (
-        run.data && (
-          <Panel>
-            <StatusBadge>{runStatusLabel(run.data.data)}</StatusBadge>
-            <dl className={styles.summary}>
-              <dt>Activity</dt>
-              <dd>{run.data.data.activity}</dd>
-              {run.data.data.operatorInstructions && (
-                <>
-                  <dt>Operator instructions scope</dt>
-                  <dd>{run.data.data.operatorInstructions.contextScope}</dd>
-                  <dt>Operator instructions revision</dt>
-                  <dd>
-                    {run.data.data.operatorInstructions.revisionId ??
-                      'No instructions at run start'}
-                  </dd>
-                </>
-              )}
-              <dt>Attempt</dt>
-              <dd>{run.data.data.attempt}</dd>
-              <dt>Started</dt>
-              <dd>
-                <LocalTime value={run.data.data.startedAt} />
-              </dd>
-              {run.data.data.finishedAt !== undefined && (
-                <>
-                  <dt>Finished</dt>
-                  <dd>
-                    <LocalTime value={run.data.data.finishedAt} />
-                  </dd>
-                </>
-              )}
-            </dl>
-            {(run.data.data.outcome ?? run.data.data.failure) !== undefined && (
-              <JsonViewer value={run.data.data.outcome ?? run.data.data.failure} />
-            )}
-            {run.data.data.operatorInstructions?.content !== undefined && (
-              <>
-                <h2>Operator standing instructions received</h2>
-                <article className={markdownStyles.markdown}>
-                  <Markdown skipHtml>{run.data.data.operatorInstructions.content}</Markdown>
-                </article>
-              </>
-            )}
-            <h2>Transcript</h2>
-            {transcript.data?.data.available ? (
-              <ol className={styles.transcript} aria-label="Transcript">
-                {transcript.data.data.entries.map((entry, index) => (
-                  <li className={styles.transcriptEntry} key={`${entry.occurredAt}-${index}`}>
-                    <div className={styles.transcriptHead}>
-                      <span>{entry.channel}</span>
-                      <LocalTime value={entry.occurredAt} />
-                    </div>
-                    <pre className={styles.transcriptText}>{entry.text}</pre>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <EmptyState>Transcript unavailable</EmptyState>
-            )}
-          </Panel>
-        )
+        run.data && <RunDetailBody run={run.data.data} transcript={transcript.data?.data} />
       )}
+    </>
+  );
+}
+
+function RunDetailBody({
+  run,
+  transcript,
+}: {
+  readonly run: RunResponse;
+  readonly transcript:
+    | Awaited<ReturnType<ReturnType<typeof useApiClient>['execution']['transcript']>>['data']
+    | undefined;
+}) {
+  const result = run.outcome ?? run.failure;
+  return (
+    <>
+      <DescriptionList
+        items={[
+          { label: 'Activity', value: run.activity },
+          { label: 'Workflow', value: run.workflowName ?? '?' },
+          { label: 'Stage', value: run.stage ?? '?' },
+          { label: 'Runner', value: runnerLabel(run) },
+          { label: 'Attempt', value: run.attempt },
+          { label: 'Started', value: <LocalTime value={run.startedAt} /> },
+          {
+            label: 'Finished',
+            value: run.finishedAt === undefined ? '—' : <LocalTime value={run.finishedAt} />,
+          },
+          { label: 'Duration', value: runDuration(run) || '—' },
+          { label: 'Cost', value: fmtCost(run.totalCostUsd) },
+          { label: 'Tokens', value: <TokenUsage usage={run} /> },
+          ...(run.operatorInstructions
+            ? [
+                {
+                  label: 'Instructions scope',
+                  value: run.operatorInstructions.contextScope,
+                },
+                {
+                  label: 'Instructions revision',
+                  value: run.operatorInstructions.revisionId ?? 'No instructions at run start',
+                },
+              ]
+            : []),
+        ]}
+      />
+      {result !== undefined && (
+        <Disclosure title={run.outcome === undefined ? 'Failure' : 'Outcome'} defaultOpen>
+          <JsonView value={result} />
+        </Disclosure>
+      )}
+      {run.operatorInstructions?.content !== undefined && (
+        <Disclosure title="Operator standing instructions received">
+          <article className={markdownStyles.markdown}>
+            <Markdown skipHtml>{run.operatorInstructions.content}</Markdown>
+          </article>
+        </Disclosure>
+      )}
+      <Section title="Transcript">
+        {transcript?.available ? (
+          <ol className={styles.transcript} aria-label="Transcript">
+            {transcript.entries.map((entry, index) => (
+              <li className={styles.transcriptEntry} key={`${entry.occurredAt}-${index}`}>
+                <div className={styles.transcriptHead}>
+                  <span>{entry.channel}</span>
+                  <LocalTime value={entry.occurredAt} />
+                </div>
+                <pre className={styles.transcriptText}>{entry.text}</pre>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <EmptyState>Transcript unavailable</EmptyState>
+        )}
+      </Section>
     </>
   );
 }

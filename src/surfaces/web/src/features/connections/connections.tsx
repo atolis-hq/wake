@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../api/context.js';
 import { ErrorState, LoadingState, PageHeader } from '../../components/primitives.js';
+import { CardGrid, Disclosure, SectionHeader } from '../../components/ui/index.js';
 import { ConnectionRow, type ConnectionAction } from './connection-row.js';
-import styles from './connections.module.css';
 import { isSetupRunning } from './setup-panel.js';
 
 export function ConnectionsPage({ embedded = false }: { readonly embedded?: boolean }) {
@@ -35,32 +35,20 @@ export function ConnectionsPage({ embedded = false }: { readonly embedded?: bool
     onSettled: () => cache.invalidateQueries({ queryKey: key }),
   });
   return (
-    <div className={styles.page}>
+    <>
       {!embedded && <PageHeader title="Connections" />}
-      <p className={styles.intro} data-embedded={embedded}>
-        Manage the accounts Wake uses to access your tools.
-      </p>
       {connections.isPending && <LoadingState label="Loading connections" />}
       {connections.error && (
         <ErrorState error={connections.error} retry={() => void connections.refetch()} />
       )}
       {command.error && <ErrorState error={command.error} />}
       {connections.data && (
-        <section className={styles.settings} aria-labelledby="tool-accounts-heading">
-          <header className={styles.sectionHeader}>
-            <div>
-              <h2 id="tool-accounts-heading">Tool accounts</h2>
-              <p>Credentials are stored in the environment where Wake runs.</p>
-            </div>
-            <span className={styles.count}>{connections.data.data.length} available</span>
-          </header>
-          <div className={styles.columns} aria-hidden="true">
-            <span>Tool and environment</span>
-            <span>Account</span>
-            <span>Status</span>
-            <span>Actions</span>
-          </div>
-          <ul className={styles.list}>
+        <>
+          <SectionHeader
+            title="Tool accounts"
+            description="Credentials are stored in the environment where Wake runs."
+          />
+          <CardGrid label="Tool accounts">
             {connections.data.data.map((connection) => (
               <ConnectionRow
                 key={connection.id}
@@ -70,11 +58,10 @@ export function ConnectionsPage({ embedded = false }: { readonly embedded?: bool
                 command={(input) => command.mutate(input)}
               />
             ))}
-          </ul>
-        </section>
+          </CardGrid>
+        </>
       )}
-      <details className={styles.help}>
-        <summary>How connection setup works</summary>
+      <Disclosure title="How connection setup works">
         <p>
           Wake starts the tool’s login process and presents its sign-in link and, when needed, a
           one-time code here. Finish signing in on the provider’s website; Wake then configures and
@@ -84,7 +71,7 @@ export function ConnectionsPage({ embedded = false }: { readonly embedded?: bool
           Refreshing this page keeps setup running. If Wake restarts during setup, check the
           connection before trying again. Resuming a paused runner is a separate action.
         </p>
-      </details>
-    </div>
+      </Disclosure>
+    </>
   );
 }

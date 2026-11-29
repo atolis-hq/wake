@@ -16,7 +16,10 @@ describe('configuration page commands tab', () => {
     );
 
     expect(await screen.findByText(/Read-only effective configuration/)).toBeTruthy();
-    expect(screen.getByRole('main').firstElementChild?.getAttribute('role')).toBe('tablist');
+    // The tab bar is the first element of the page (inside the Tabs root).
+    expect(screen.getByRole('tablist').parentElement).toBe(
+      screen.getByRole('main').firstElementChild,
+    );
     expect(
       within(screen.getByRole('tabpanel', { name: 'Configuration' })).getByRole('button', {
         name: 'Refresh configuration',
@@ -176,14 +179,4 @@ function loadingClient() {
       headers: { 'content-type': 'application/json' },
     });
   });
-}
-
-function diagram() {
-  return {
-    id: 'dark-factory',
-    label: 'Dark Factory',
-    direction: 'left-to-right',
-    stages: [{ id: 'refine', label: 'Refine', children: [] }],
-    transitions: [],
-  };
 }

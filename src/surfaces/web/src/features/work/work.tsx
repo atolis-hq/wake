@@ -1,7 +1,7 @@
 import { faHourglassHalf, faPaperPlane } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import { Link, useNavigate, useParams } from 'react-router';
 import type {
@@ -18,7 +18,6 @@ import { useApiClient } from '../../api/context.js';
 import { queryKeys } from '../../api/query-keys.js';
 import { refreshPolicy } from '../../api/refresh-policy.js';
 import { Chip } from '../../components/chip.js';
-import { DataTable } from '../../components/data-table.js';
 import { fmtCost, fmtDuration } from '../../components/format.js';
 import { LocalTime } from '../../components/local-time.js';
 import { OutcomeChip, outcomeTone } from '../../components/outcome-chip.js';
@@ -28,17 +27,38 @@ import {
   ErrorState,
   LoadingState,
   MutationFeedback,
+  PageHeader,
   Panel,
 } from '../../components/primitives.js';
 import { DocumentIcon, ExternalLinkIcon, GitHubIcon } from '../../components/resource-icons.js';
 import { TokenUsage } from '../../components/token-usage.js';
+import {
+  DataList,
+  DetailHeader,
+  RowSubtitle,
+  Section,
+  SectionHeader,
+  TabPanel,
+  Tabs,
+  type DataListColumn,
+} from '../../components/ui/index.js';
+import { BoardCard } from '../board/board-card.js';
 import { EventRow } from '../events/events.js';
 import styles from '../features.module.css';
-import { runColumns } from '../runs/runs.js';
+import { RunsDataList } from '../runs/runs.js';
 import { WorkflowDiagramView } from '../workflow-diagram/workflow-diagram.js';
 import { ArtifactTable, type WorkArtifact } from './artifact-table.js';
 import { RelatedWork } from './delegation-sections.js';
 import { MarkdownArtifactViewer } from './markdown-artifact-viewer.js';
+
+const WORK_TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'runs', label: 'Runs' },
+  { id: 'artifacts', label: 'Artifacts' },
+  { id: 'events', label: 'Events' },
+  { id: 'transcripts', label: 'Transcripts' },
+  { id: 'conversation', label: 'Conversation' },
+] as const;
 
 const resourceIcons: Record<string, typeof GitHubIcon> = {
   github: GitHubIcon,
@@ -54,6 +74,10 @@ export function WorkList() {
   const items = query.data?.items ?? [];
   return (
     <>
+      <PageHeader
+        title="Work items"
+        description="Everything Wake is tracking across all workflows."
+      />
       {query.isPending ? (
         <LoadingState label="Loading work" />
       ) : query.error && !query.data ? (
@@ -61,44 +85,77 @@ export function WorkList() {
       ) : items.length === 0 ? (
         <EmptyState>No matching work items</EmptyState>
       ) : (
-        <DataTable
+        <DataList
           caption="Work items"
           rows={items}
           rowKey={(item) => item.workItemKey}
           columns={columns}
+          renderCard={(item) => <BoardCard item={item} />}
         />
       )}
     </>
   );
 }
 
-const columns = [
-  { label: 'Ref', render: (item: BoardCardResponse) => item.externalRef ?? '?' },
+const columns: readonly DataListColumn<BoardCardResponse>[] = [
   {
+    id: 'item',
     label: 'Work item',
-    render: (item: BoardCardResponse) => (
-      <Link to={`/work/${encodeURIComponent(item.workItemKey)}`}>{item.objective}</Link>
+    priority: 'primary',
+    render: (item) => (
+      <>
+        <Link to={`/work/${encodeURIComponent(item.workItemKey)}`}>{item.objective}</Link>
+        {item.externalRef !== undefined && <RowSubtitle>{item.externalRef}</RowSubtitle>}
+      </>
     ),
   },
   {
+    id: 'condition',
     label: 'Condition',
-    render: (item: BoardCardResponse) => <Chip variant="outline">{item.condition}</Chip>,
+    priority: 'primary',
+    render: (item) => <Chip variant="outline">{item.condition}</Chip>,
   },
-  { label: 'Workflow', render: (item: BoardCardResponse) => item.workflowName ?? '?' },
-  { label: 'Stage', render: (item: BoardCardResponse) => item.stage ?? '?' },
-  { label: 'Runs', render: (item: BoardCardResponse) => item.runCount },
   {
+    id: 'lastRun',
     label: 'Last run',
-    render: (item: BoardCardResponse) =>
-      item.lastRunAt === undefined ? '?' : <LocalTime value={item.lastRunAt} />,
+    priority: 'primary',
+    render: (item) => (item.lastRunAt === undefined ? '?' : <LocalTime value={item.lastRunAt} />),
   },
   {
+    id: 'cost',
+    label: 'Cost',
+    priority: 'secondary',
+    numeric: true,
+    render: (item) => fmtCost(item.totalCostUsd),
+  },
+  {
+    id: 'workflow',
+    label: 'Workflow',
+    priority: 'secondary',
+    render: (item) => item.workflowName ?? '?',
+  },
+  { id: 'stage', label: 'Stage', priority: 'secondary', render: (item) => item.stage ?? '?' },
+  {
+    id: 'outcome',
     label: 'Outcome',
-    render: (item: BoardCardResponse) =>
+    priority: 'primary',
+    render: (item) =>
       item.lastRunOutcome === undefined ? '?' : <OutcomeChip outcome={item.lastRunOutcome} />,
   },
-  { label: 'Cost', render: (item: BoardCardResponse) => fmtCost(item.totalCostUsd) },
-  { label: 'Usage', render: (item: BoardCardResponse) => <TokenUsage usage={item} /> },
+  {
+    id: 'runs',
+    label: 'Runs',
+    priority: 'secondary',
+    numeric: true,
+    render: (item) => item.runCount,
+  },
+  {
+    id: 'usage',
+    label: 'Tokens',
+    priority: 'secondary',
+    numeric: true,
+    render: (item) => <TokenUsage usage={item} />,
+  },
 ];
 export function WorkDetail() {
   const { workItemKey = '' } = useParams();
@@ -278,30 +335,6 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
     setSelectedRunId(group?.runIds.at(-1));
     setThisRunOnly(false);
   };
-  const navigateTabs = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const tabs = Array.from(
-      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
-    );
-    const currentIndex = tabs.indexOf(event.currentTarget);
-    if (currentIndex < 0) return;
-    const nextIndex =
-      event.key === 'ArrowRight'
-        ? (currentIndex + 1) % tabs.length
-        : event.key === 'ArrowLeft'
-          ? (currentIndex - 1 + tabs.length) % tabs.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? tabs.length - 1
-              : undefined;
-    if (nextIndex === undefined) return;
-    event.preventDefault();
-    const nextTab = tabs[nextIndex];
-    if (nextTab === undefined) return;
-    const next = nextTab.dataset.tab as typeof tab;
-    setTab(next);
-    nextTab.focus();
-  };
   const content = (
     <div className={`${styles.detail} ${tab === 'conversation' ? styles.detailChat : ''}`}>
       {query.isPending ? (
@@ -309,40 +342,31 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
       ) : query.error && !query.data ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : query.data ? (
-        <>
-          <div className={styles.tabs} role="tablist" aria-label="Work detail sections">
-            {(
-              ['overview', 'runs', 'artifacts', 'events', 'transcripts', 'conversation'] as const
-            ).map((section) => (
-              <button
-                key={section}
-                type="button"
-                role="tab"
-                data-tab={section}
-                id={`work-detail-${section}-tab`}
-                aria-controls={`work-detail-${section}-panel`}
-                aria-selected={tab === section}
-                tabIndex={tab === section ? 0 : -1}
-                onKeyDown={navigateTabs}
-                onClick={() => setTab(section)}
-              >
-                {section === 'overview' ? 'Overview' : section[0]!.toUpperCase() + section.slice(1)}
-              </button>
-            ))}
-          </div>
-          <h1 className={styles.workTitle}>
-            {query.data.data.work.externalRef && <span>{query.data.data.work.externalRef}</span>}
-            {query.data.data.work.objective}
-          </h1>
-          {query.data.data.triggerOrigin && (
-            <p>
-              Trigger origin:{' '}
-              <Link to={'/triggers/' + encodeURIComponent(query.data.data.triggerOrigin)}>
-                {query.data.data.triggerOrigin}
-              </Link>
-            </p>
+        <Tabs
+          label="Work detail sections"
+          value={tab}
+          onValueChange={(next) => setTab(next as typeof tab)}
+          className={`${styles.detailTabs} ${tab === 'conversation' ? styles.detailTabsChat : ''}`}
+          tabs={WORK_TABS}
+        >
+          {tab === 'overview' && (
+            <div>
+              <DetailHeader
+                back={{ to: '/work', label: 'All work items' }}
+                title={query.data.data.work.objective}
+                description={query.data.data.work.externalRef}
+              />
+              {query.data.data.triggerOrigin && (
+                <p>
+                  Trigger origin:{' '}
+                  <Link to={'/triggers/' + encodeURIComponent(query.data.data.triggerOrigin)}>
+                    {query.data.data.triggerOrigin}
+                  </Link>
+                </p>
+              )}
+            </div>
           )}
-          {tab !== 'conversation' && tab !== 'transcripts' && (
+          {tab === 'overview' && (
             <div className={styles.workSummary}>
               <Panel>
                 <dl className={styles.summary}>
@@ -517,28 +541,16 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
             </div>
           )}
           {tab === 'runs' ? (
-            <section
-              id="work-detail-runs-panel"
-              role="tabpanel"
-              aria-labelledby="work-detail-runs-tab"
-            >
+            <TabPanel id="runs">
+              <SectionHeader title="Runs" description="Executions for this work item." />
               {query.data.data.execution.runs.length === 0 ? (
                 <EmptyState>No runs</EmptyState>
               ) : (
-                <DataTable
-                  caption="Runs"
-                  rows={query.data.data.execution.runs}
-                  rowKey={(run) => run.runId}
-                  columns={runColumns}
-                />
+                <RunsDataList runs={query.data.data.execution.runs} />
               )}
-            </section>
+            </TabPanel>
           ) : tab === 'artifacts' ? (
-            <section
-              id="work-detail-artifacts-panel"
-              role="tabpanel"
-              aria-labelledby="work-detail-artifacts-tab"
-            >
+            <TabPanel id="artifacts">
               {viewedArtifact ? (
                 <MarkdownArtifactViewer
                   key={`${workItemKey}:${viewedArtifact.revisionId}`}
@@ -554,14 +566,9 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
                   onView={setViewedArtifact}
                 />
               )}
-            </section>
+            </TabPanel>
           ) : tab === 'conversation' ? (
-            <section
-              id="work-detail-conversation-panel"
-              className={styles.conversationPanel}
-              role="tabpanel"
-              aria-labelledby="work-detail-conversation-tab"
-            >
+            <TabPanel id="conversation" bare className={styles.conversationPanel}>
               <div
                 ref={conversationViewport}
                 className={styles.conversationViewport}
@@ -756,14 +763,13 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
                   </form>
                 )}
               </div>
-            </section>
+            </TabPanel>
           ) : tab === 'transcripts' ? (
-            <section
-              id="work-detail-transcripts-panel"
-              role="tabpanel"
-              aria-labelledby="work-detail-transcripts-tab"
-            >
-              <h2 id="work-transcripts">Transcript conversations</h2>
+            <TabPanel id="transcripts">
+              <SectionHeader
+                title="Transcripts"
+                description="Agent sessions captured for this work item."
+              />
               {transcriptGroups.length === 0 ? (
                 <EmptyState>No transcript conversations</EmptyState>
               ) : (
@@ -866,14 +872,13 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
                   </div>
                 </div>
               )}
-            </section>
+            </TabPanel>
           ) : tab === 'events' ? (
-            <section
-              id="work-detail-events-panel"
-              role="tabpanel"
-              aria-labelledby="work-detail-events-tab"
-            >
-              <h2 id="work-events">Events</h2>
+            <TabPanel id="events">
+              <SectionHeader
+                title="Events"
+                description="Audit trail for this work item, newest first."
+              />
               {eventsQuery.isPending ? (
                 <LoadingState label="Loading events" />
               ) : eventsQuery.error ? (
@@ -889,14 +894,9 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
               ) : (
                 <EmptyState>No events</EmptyState>
               )}
-            </section>
+            </TabPanel>
           ) : (
-            <div
-              id="work-detail-overview-panel"
-              className={styles.overviewLayout}
-              role="tabpanel"
-              aria-labelledby="work-detail-overview-tab"
-            >
+            <TabPanel id="overview" bare className={styles.overviewLayout}>
               <div className={styles.overviewWorkflow}>
                 {diagramQuery.data?.data.diagrams[0] === undefined ? null : (
                   <WorkflowDiagramView diagram={diagramQuery.data.data.diagrams[0]} />
@@ -1128,9 +1128,9 @@ function WorkDetailContent({ workItemKey }: { readonly workItemKey: string }) {
                   <EmptyState>No activity yet</EmptyState>
                 )}
               </section>
-            </div>
+            </TabPanel>
           )}
-        </>
+        </Tabs>
       ) : null}
     </div>
   );
@@ -1232,14 +1232,23 @@ function ArtifactSections({
   const inherited = artifacts.filter((artifact) => artifact.source !== undefined);
   return (
     <>
-      {own.length > 0 && <ArtifactTable caption="Published artifacts" rows={own} onView={onView} />}
+      {own.length > 0 && (
+        <Section title="Published artifacts" description="Files this work item produced.">
+          <ArtifactTable caption="Published artifacts" rows={own} onView={onView} />
+        </Section>
+      )}
       {inherited.length > 0 && (
-        <ArtifactTable
-          caption="Available from related work"
-          rows={inherited}
-          showSource
-          onView={onView}
-        />
+        <Section
+          title="Available from related work"
+          description="Shared with this work item by its parent or related work."
+        >
+          <ArtifactTable
+            caption="Available from related work"
+            rows={inherited}
+            showSource
+            onView={onView}
+          />
+        </Section>
       )}
     </>
   );
