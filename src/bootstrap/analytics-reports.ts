@@ -94,14 +94,19 @@ export function createAnalyticsReports(
   }
 
   return {
+    /**
+     * A model is unusable only while it has no checkpoint (never built, or cleared for rebuild).
+     * One that merely trails the journal is served as-is; `meta.position` reports its freshness,
+     * so routine appends never turn Analytics into an error between background passes.
+     */
     async ready(id?: string) {
-      if (checkpoints === undefined) return true;
+      if (checkpoints === undefined || knownPosition() === 0) return true;
       const positions = await Promise.all(
         [...requiredModels(id), analyticsProjection].map((definition) =>
           checkpoints.load(projectionConsumer<unknown>(definition)),
         ),
       );
-      return Math.min(...positions) >= Math.max(knownPosition(), ...positions);
+      return Math.min(...positions) > 0;
     },
     catalogue: () => definitions.map(({ id, title }) => ({ id, title })),
     async report(id: string, windowId: ReportWindowId, signal?: AbortSignal) {

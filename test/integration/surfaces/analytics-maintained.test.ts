@@ -5,20 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { createCompositionRoot } from '../../../src/bootstrap/index.js';
-import { createRunRepositoryLookup } from '../../../src/bootstrap/run-repository-lookup.js';
 import { createSurfaceApiApplications } from '../../../src/bootstrap/surface-api-applications.js';
-import {
-  createRunBreakdownReport,
-  createRunDurationReport,
-  createRunOutcomesReport,
-  createRunUsageReport,
-} from '../../../src/execution/index.js';
 import { ReportWindowId, reportWindow } from '../../../src/kernel/index.js';
-import {
-  createDeliveryActivityReport,
-  createWorkThroughputReport,
-  workflowCompletionFactProjection,
-} from '../../../src/orchestration/index.js';
+import { workflowCompletionFactProjection } from '../../../src/orchestration/index.js';
 import { createApiDispatcher } from '../../../src/surfaces/index.js';
 import {
   analyticsNow,
@@ -26,6 +15,15 @@ import {
   seedAnalytics,
   seedAnalyticsDelivery,
 } from '../../support/analytics-home.js';
+import {
+  createDeliveryActivityReport,
+  createRunBreakdownReport,
+  createRunDurationReport,
+  createRunOutcomesReport,
+  createRunRepositoryLookup,
+  createRunUsageReport,
+  createWorkThroughputReport,
+} from '../../support/journal-analytics-baseline.js';
 
 it('serves persisted models through production composition, never reads the journal on requests, and advances only in background', async () => {
   const home = await mkdtemp(join(tmpdir(), 'wake-maintained-analytics-'));
@@ -135,15 +133,18 @@ it('serves persisted models through production composition, never reads the jour
     forbidReads = false;
     await seedAnalytics(root.journal, 1, 5);
     forbidReads = true;
-    // A local append updates the known head outside requests; the models are explicitly lagging.
-    expect(await summary()).toMatchObject({ status: 503, body: { code: 'analytics-not-ready' } });
+    // Models briefly behind the head (routine appends between background passes) are served as
+    // they are, never as an error; meta.position reports how fresh they are.
+    const lagging = (await summary()) as { body: { meta: { position: number } } };
+    expect(lagging).toMatchObject({ status: 200, body: { data: { runs: 5, workItemsDone: 5 } } });
+    for (const id of ['run-outcomes-over-time', 'work-item-throughput', 'delivery-activity'])
+      expect(await report(id)).toMatchObject({ status: 200 });
     forbidReads = false;
     await root.projectionSubscriptions.catchUpOnce();
     forbidReads = true;
-    expect(await summary()).toMatchObject({
-      status: 200,
-      body: { data: { runs: 6, workItemsDone: 6 } },
-    });
+    const caughtUp = (await summary()) as { body: { meta: { position: number } } };
+    expect(caughtUp).toMatchObject({ status: 200, body: { data: { runs: 6, workItemsDone: 6 } } });
+    expect(caughtUp.body.meta.position).toBeGreaterThan(lagging.body.meta.position);
     expect(reads).toEqual([]);
   } finally {
     await rm(home, { recursive: true, force: true });

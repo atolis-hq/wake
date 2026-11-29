@@ -1,14 +1,13 @@
-import { scanJournal, yieldScan, type EventEnvelope, type EventJournal } from '@atolis-hq/eventing';
+import { yieldScan, type EventEnvelope } from '@atolis-hq/eventing';
 import { ExecutionEventType, selectRunExecutionEvent } from '../../execution/index.js';
 import {
   defineClosedVocabulary,
-  type ReportDefinition,
   type ReportQuery,
   type TimeSeriesReport,
 } from '../../kernel/index.js';
 import { selectOrchestrationEvent } from '../contracts/event-decoder.js';
 import { OrchestrationEventType } from '../contracts/events.js';
-import { readCompletionFacts, type CompletionFacts } from './work-completion-summary.js';
+import type { CompletionFacts } from './work-completion-summary.js';
 
 export const DeliveryActivityReportId = defineClosedVocabulary({
   Activity: 'delivery-activity',
@@ -35,10 +34,6 @@ const series = [
     unit: 'activations',
   },
 ];
-
-export function createDeliveryActivityReport(journal: EventJournal): ReportDefinition {
-  return { ...descriptor, query: (query) => queryDeliveryActivity(journal, query) };
-}
 
 /**
  * Counts three distinct populations that must never be summed into one throughput figure:
@@ -105,22 +100,6 @@ function correctiveStarts(facts: DeliveryFacts): Map<string, number> {
       firstStart.set(run.activationId, run.startedAt);
   }
   return firstStart;
-}
-
-export async function queryDeliveryActivity(
-  journal: EventJournal,
-  query: ReportQuery,
-  shared?: CompletionFacts,
-) {
-  const roots = shared ?? (await readCompletionFacts(journal, query));
-  const facts: DeliveryFacts = {
-    resultTimes: new Map(),
-    correctiveInstances: new Set(),
-    correctiveActivations: new Set(),
-    runs: [],
-  };
-  for await (const event of scanJournal(journal, query.signal)) acceptDeliveryFact(facts, event);
-  return deliveryActivityFromFacts(roots, facts, query);
 }
 
 export async function deliveryActivityFromFacts(

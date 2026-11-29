@@ -1,14 +1,7 @@
-import {
-  scanJournal,
-  yieldScan,
-  type EventJournal,
-  type ProjectionStore,
-} from '@atolis-hq/eventing';
+import { yieldScan, type ProjectionStore } from '@atolis-hq/eventing';
 import type { RunRepositoryLookup } from '../execution/index.js';
 import {
-  OrchestrationEventType,
   orchestrationProjection,
-  selectWorkflowOrchestrationEvent,
   type WorkflowInstanceProjectionValue,
 } from '../orchestration/index.js';
 import {
@@ -16,47 +9,11 @@ import {
   repositoryCandidate,
   resourceCorrelationProjection,
   resourceProjection,
-  selectResourceEvent,
   type ResourceCorrelationView,
   type ResourceRepositoryIdentityResolver,
   type ResourceView,
 } from '../resources/index.js';
 import type { WorkItemId } from '../work/index.js';
-
-export function createRunRepositoryLookup(
-  journal: EventJournal,
-  resolveIdentity?: ResourceRepositoryIdentityResolver,
-): RunRepositoryLookup {
-  return async (query) => {
-    const workByWorkflow = new Map<string, WorkItemId>();
-    const resources = new Map<string, ResourceView | null>();
-    const correlations = new Map<string, readonly ResourceCorrelationView[]>();
-    for await (const event of scanJournal(journal, query.signal)) {
-      const workflow = selectWorkflowOrchestrationEvent(event);
-      if (workflow?.event.eventType === OrchestrationEventType.InstanceStarted)
-        workByWorkflow.set(workflow.stream.id, workflow.event.payload.workItemId);
-      const resource = selectResourceEvent(event);
-      if (resource === null) continue;
-      const id = resource.stream.id;
-      resources.set(id, resourceProjection.project(resources.get(id) ?? null, event));
-      correlations.set(
-        id,
-        resourceCorrelationProjection.project(correlations.get(id) ?? [], event),
-      );
-    }
-    const byWork = await groupCandidates(resources, correlations, query.signal);
-    let processed = 0;
-    const identities = new Map<WorkItemId, string | undefined>();
-    for (const [work, candidates] of byWork) {
-      if (processed++ % 100 === 0) await yieldScan(query.signal);
-      identities.set(work, candidateIdentity(candidates, resolveIdentity));
-    }
-    return (run) => {
-      const work = workByWorkflow.get(run.workflowInstanceId);
-      return work === undefined ? undefined : identities.get(work);
-    };
-  };
-}
 
 export function createMaintainedRunRepositoryLookup(
   store: ProjectionStore,
@@ -73,22 +30,34 @@ export function createMaintainedRunRepositoryLookup(
         value === null ? [] : [[key, value.workItemId] as const],
       ),
     );
-    const byWork = await groupCandidates(
+    const identities = await repositoryIdentitiesByWork(
       new Map(resources.map(({ key, value }) => [key, value])),
       new Map(correlations.map(({ key, value }) => [key, value])),
+      resolveIdentity,
       query.signal,
-    );
-    const identities = new Map(
-      [...byWork].map(([work, candidates]) => [
-        work,
-        candidateIdentity(candidates, resolveIdentity),
-      ]),
     );
     return (run) => {
       const work = workByWorkflow.get(run.workflowInstanceId);
       return work === undefined ? undefined : identities.get(work);
     };
   };
+}
+
+/** Shared with the journal baseline so both derive repository identity by the same rules. */
+export async function repositoryIdentitiesByWork(
+  resources: ReadonlyMap<string, ResourceView | null>,
+  correlations: ReadonlyMap<string, readonly ResourceCorrelationView[]>,
+  resolveIdentity: ResourceRepositoryIdentityResolver | undefined,
+  signal?: AbortSignal,
+) {
+  const byWork = await groupCandidates(resources, correlations, signal);
+  const identities = new Map<WorkItemId, string | undefined>();
+  let processed = 0;
+  for (const [work, candidates] of byWork) {
+    if (processed++ % 100 === 0) await yieldScan(signal);
+    identities.set(work, candidateIdentity(candidates, resolveIdentity));
+  }
+  return identities;
 }
 
 async function groupCandidates(

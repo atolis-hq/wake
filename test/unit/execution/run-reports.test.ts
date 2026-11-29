@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { ActivityOutcomeKind } from '../../../src/activities/index.js';
 import {
   ExecutionEventType,
-  queryRunAnalytics,
   runId,
   RunReportOutcome,
   runStream,
@@ -11,6 +10,7 @@ import {
 } from '../../../src/execution/index.js';
 import { reportWindow, ReportWindowId } from '../../../src/kernel/index.js';
 import { eventEnvelope } from '../../support/event-envelope.js';
+import { queryRunAnalytics } from '../../support/journal-analytics-baseline.js';
 
 const now = '2026-08-01T12:30:00.000Z';
 const clock = { now: () => new Date(now) };

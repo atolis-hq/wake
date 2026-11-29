@@ -1,14 +1,10 @@
-import { scanJournal, yieldScan, type EventEnvelope, type EventJournal } from '@atolis-hq/eventing';
+import { yieldScan } from '@atolis-hq/eventing';
 import {
   defineClosedVocabulary,
   median,
-  type ReportDefinition,
   type ReportQuery,
   type TimeSeriesReport,
 } from '../../kernel/index.js';
-import { selectWorkEvent, WorkEventType } from '../../work/index.js';
-import { selectWorkflowOrchestrationEvent } from '../contracts/event-decoder.js';
-import { OrchestrationEventType } from '../contracts/events.js';
 
 export interface CompletionFacts {
   readonly created: Map<string, number>;
@@ -17,15 +13,6 @@ export interface CompletionFacts {
   readonly completed: Map<string, number>;
   /** Registered delegated descendants: their completion is a child result, not a delivered root. */
   readonly delegated: Set<string>;
-}
-
-export async function queryWorkCompletionSummary(
-  journal: EventJournal,
-  query: ReportQuery,
-  shared?: CompletionFacts,
-) {
-  const facts = shared ?? (await readCompletionFacts(journal, query));
-  return workCompletionSummaryFromFacts(facts, query);
 }
 
 export async function workCompletionSummaryFromFacts(facts: CompletionFacts, query: ReportQuery) {
@@ -47,58 +34,10 @@ export async function workCompletionSummaryFromFacts(facts: CompletionFacts, que
   };
 }
 
-function acceptFact(facts: CompletionFacts, event: EventEnvelope): void {
-  const work = selectWorkEvent(event);
-  if (work?.event.eventType === WorkEventType.ItemCreated) {
-    facts.created.set(work.stream.id, Date.parse(work.event.occurredAt));
-    facts.titles.set(work.stream.id, work.event.payload.objective);
-    if (work.event.payload.delegation !== undefined) facts.delegated.add(work.stream.id);
-  }
-  const workflow = selectWorkflowOrchestrationEvent(event);
-  if (workflow === null) return;
-  switch (workflow.event.eventType) {
-    case OrchestrationEventType.InstanceStarted:
-      if (
-        !('parentWorkflowInstanceId' in workflow.event.payload) &&
-        !facts.delegated.has(workflow.event.payload.workItemId)
-      )
-        facts.instances.set(workflow.stream.id, workflow.event.payload.workItemId);
-      return;
-    case OrchestrationEventType.InstanceCompleted: {
-      const id = facts.instances.get(workflow.stream.id);
-      if (id !== undefined && !facts.completed.has(id))
-        facts.completed.set(id, Date.parse(workflow.event.occurredAt));
-      return;
-    }
-    default:
-      return;
-  }
-}
-
-export async function readCompletionFacts(journal: EventJournal, query: ReportQuery) {
-  const facts: CompletionFacts = {
-    created: new Map(),
-    titles: new Map(),
-    instances: new Map(),
-    completed: new Map(),
-    delegated: new Set(),
-  };
-  for await (const event of scanJournal(journal, query.signal)) acceptFact(facts, event);
-  return facts;
-}
-
 export const WorkReportId = defineClosedVocabulary({ Throughput: 'work-item-throughput' } as const);
 
 export const WorkReportMeasure = defineClosedVocabulary({ Completed: 'work-items-done' } as const);
 const descriptor = { id: WorkReportId.Throughput, title: 'Work item throughput' };
-
-export function createWorkThroughputReport(journal: EventJournal): ReportDefinition {
-  return { ...descriptor, query: (query) => queryWorkThroughput(journal, query) };
-}
-
-export async function queryWorkThroughput(journal: EventJournal, query: ReportQuery) {
-  return workThroughputFromFacts(await readCompletionFacts(journal, query), query);
-}
 
 export async function workThroughputFromFacts(facts: CompletionFacts, query: ReportQuery) {
   const from = Date.parse(query.window.from),

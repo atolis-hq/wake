@@ -18,9 +18,15 @@ All routes require the same operator authentication as other API reads.
 Responses include `meta.asOf` and `meta.position` from maintained projection
 facts. These describe the last observed background position, not a request-time
 journal head check. Newly appended events appear after background maintenance.
-If required projection checkpoints lag the last head observed by startup/background maintenance, a successful local
-append, or another required processor, queries return HTTP 503 `analytics-not-ready` with `retryable: true`.
-Requests never repair missing or lagging models. Restart restores persisted models
+A required model that is merely behind the journal head (routine appends between background
+passes) is served as it stands; compare `meta.position` with the journal head to judge
+freshness. Only a model that has no checkpoint (never built, or cleared for a rebuild) makes
+queries return HTTP 503 `analytics-not-ready` with `retryable: true`. This is scoped to the
+models the selected query needs, so a rebuild of completion facts leaves run reports usable.
+After upgrading, the work-creation, workflow-completion and delivery fact models start empty;
+summary, throughput and delivery-activity return 503 until background maintenance has
+backfilled them (a long-running host does this; a standalone `wake ui` depends on one).
+Requests never repair missing models. Restart restores persisted models
 and checkpoints without analytics replay.
 Window identifiers are `1d`, `3d`, `5d`, and `7d`. Unknown report/window ids,
 unknown parameters, and repeated parameters return the established HTTP 422

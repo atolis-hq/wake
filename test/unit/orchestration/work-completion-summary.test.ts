@@ -4,8 +4,6 @@ import { ReportWindowId, reportWindow } from '../../../src/kernel/index.js';
 import {
   OrchestrationEventType,
   WorkReportMeasure,
-  queryWorkCompletionSummary as journalWorkCompletionSummary,
-  queryWorkThroughput as journalWorkThroughput,
   readMaintainedCompletionFacts,
   workCompletionSummaryFromFacts,
   workThroughputFromFacts,
@@ -16,6 +14,10 @@ import { WorkEventType, workItemStream } from '../../../src/work/index.js';
 import { projectAnalyticsFacts } from '../../support/analytics-facts.js';
 import { eventEnvelope } from '../../support/event-envelope.js';
 import { workId } from '../../support/identities.js';
+import {
+  queryWorkCompletionSummary as journalWorkCompletionSummary,
+  queryWorkThroughput as journalWorkThroughput,
+} from '../../support/journal-analytics-baseline.js';
 
 it('counts first primary completion per work item and measures creation through completion', async () => {
   const now = '2026-08-01T12:30:00.000Z';

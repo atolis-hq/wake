@@ -72,7 +72,7 @@ export * from './infrastructure/workspace/fake-workspace.js';
 
 export * from './infrastructure/workspace/git-workspace.js';
 
-export * from './application/run-reports.js';
+export * from './application/run-report-aggregation.js';
 
 export { createLocalProcessInspector } from './infrastructure/local-process-inspector.js';
 

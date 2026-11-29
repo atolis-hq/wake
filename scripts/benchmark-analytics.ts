@@ -5,15 +5,16 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createCompositionRoot } from '../src/bootstrap/index.js';
 import { createSurfaceApiApplications } from '../src/bootstrap/surface-api-applications.js';
-import { createRunOutcomesReport, queryRunAnalytics } from '../src/execution/index.js';
 import { reportWindow, ReportWindowId } from '../src/kernel/index.js';
-import {
-  queryDeliveryActivity,
-  queryWorkCompletionSummary,
-  readCompletionFacts,
-} from '../src/orchestration/index.js';
 import { analyticsFilesystemFixture } from '../test/support/analytics-filesystem-fixture.js';
 import { analyticsNow, configureAnalyticsHome } from '../test/support/analytics-home.js';
+import {
+  createRunOutcomesReport,
+  queryDeliveryActivity,
+  queryRunAnalytics,
+  queryWorkCompletionSummary,
+  readCompletionFacts,
+} from '../test/support/journal-analytics-baseline.js';
 
 // Deliberately keep the former request composition here as the baseline, including
 // its shared completion scan and concurrent run/delivery scans.
