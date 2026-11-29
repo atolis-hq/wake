@@ -326,3 +326,54 @@ it('preserves breakdown metrics and sample counts through the report API', async
     },
   });
 });
+
+it('preserves outcome totals and UTC start buckets through the API', async () => {
+  const { journal, dispatcher } = fixture();
+  for (const [index, startedAt] of [
+    '2026-07-30T00:00:00.000Z',
+    '2026-07-30T00:00:00.000Z',
+    '2026-07-31T06:00:00.000Z',
+  ].entries()) {
+    const stream = runStream(runId(`api-outcome-${index}`));
+    await journal.appendToStream(stream, 0, [
+      eventEnvelope(
+        ExecutionEventType.RunStarted,
+        {
+          activationId: 'retry-activation',
+          activity: 'agent',
+          workflowInstanceId: 'workflow-1',
+          orchestrationGroupId: 'group-1',
+          attempt: index + 1,
+          startedAt,
+        },
+        stream,
+      ).event,
+    ]);
+  }
+  const response = await dispatcher.dispatch(
+    'GET',
+    '/api/v1/observability/reports?window=3d&report=run-outcomes-over-time',
+    undefined,
+  );
+  expect(response).toMatchObject({
+    status: 200,
+    body: {
+      data: {
+        totals: { other: 3 },
+        buckets: expect.arrayContaining([
+          expect.objectContaining({
+            from: '2026-07-30T00:00:00.000Z',
+            values: expect.objectContaining({ other: 2 }),
+          }),
+          expect.objectContaining({
+            from: '2026-07-31T06:00:00.000Z',
+            values: expect.objectContaining({ other: 1 }),
+          }),
+        ]),
+      },
+    },
+  });
+  expect(
+    await dispatcher.dispatch('GET', '/api/v1/observability/summary?window=3d', undefined),
+  ).toMatchObject({ status: 200, body: { data: { runs: 3 } } });
+});

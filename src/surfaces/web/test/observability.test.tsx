@@ -368,7 +368,7 @@ it('formats non-zero usage like the tiles in legends, axes, tooltips and bucket 
     });
   });
   const chart = await screen.findByRole('img', { name: 'Total cost (USD)' });
-  expect(within(chart).getByText('$0.3000 USD')).toBeTruthy();
+  expect(within(chart).getByText('Peak bucket: $0.3000 USD')).toBeTruthy();
   expect(within(chart).getByText(`${window.from}: Total cost (USD) $0.3000`)).toBeTruthy();
   expect(chart.querySelector('rect')?.getAttribute('height')).toBe('180');
   expect(screen.getByText('Total cost (USD): $0.3000')).toBeTruthy();
@@ -533,4 +533,43 @@ it.each([0, 2])('loads and retries run duration with %i qualifying runs', async 
   const buckets = screen.getByRole('table', { name: 'Run duration over time' });
   expect(within(buckets).getByText(count ? '2 s' : 'No data', { selector: 'strong' })).toBeTruthy();
   if (!count) expect(screen.getByText('No valid run durations in this window')).toBeTruthy();
+});
+
+it('labels window totals separately from the maximum stacked bucket', async () => {
+  mount(async (input) => {
+    const url = String(input);
+    if (url.endsWith('/reports')) return json(definitions);
+    if (url.includes('/summary?')) return json({ ...summary, runs: 5 });
+    return json({
+      ...report,
+      series: [
+        { id: 'completed', title: 'Completed' },
+        { id: 'failed', title: 'Failed' },
+      ],
+      totals: { completed: 3, failed: 2 },
+      buckets: [
+        { from: window.from, to: '2026-08-01T00:00:00.000Z', values: { completed: 2, failed: 1 } },
+        { from: '2026-08-01T00:00:00.000Z', to: now, values: { completed: 1, failed: 1 } },
+      ],
+    });
+  });
+  const chart = await screen.findByRole('img', { name: 'Run outcomes over time' });
+  expect(within(chart).getByText('Peak bucket: 3 runs')).toBeTruthy();
+  expect(screen.getByText('Selected window totals:')).toBeTruthy();
+  expect(screen.getByText('Completed: 3')).toBeTruthy();
+  expect(screen.getByText('Failed: 2')).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'Runs' })).getByText('5')).toBeTruthy();
+  const rows = within(
+    screen.getByRole('table', { name: 'Run outcomes over time by bucket' }),
+  ).getAllByRole('row');
+  expect(
+    rows.slice(1).map((row) =>
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ),
+  ).toEqual([
+    ['2', '1'],
+    ['1', '1'],
+  ]);
 });
