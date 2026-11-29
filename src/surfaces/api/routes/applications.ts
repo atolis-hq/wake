@@ -23,8 +23,10 @@ import type {
   TriggerResponse,
   WebhookSetupResponse,
   WorkDetailResponse,
+  WorkflowDetailResponse,
   WorkflowDiagramsResponse,
   WorkflowInstanceResponse,
+  WorkflowSummariesResponse,
   WorkItemResponse,
   WorkItemTranscriptResponse,
 } from '../contracts/index.js';
@@ -136,6 +138,10 @@ export interface ApiApplications {
   };
   readonly orchestration: {
     list(query: CollectionQuery): Promise<ApiCollectionPage<WorkflowInstanceResponse>>;
+  };
+  readonly workflows?: {
+    list(): Promise<ApiResourceResult<WorkflowSummariesResponse>>;
+    get(name: string): Promise<ApiResourceResult<WorkflowDetailResponse> | undefined>;
   };
   readonly workflowDiagrams?: {
     get(workItemKey?: string): Promise<ApiResourceResult<WorkflowDiagramsResponse>>;

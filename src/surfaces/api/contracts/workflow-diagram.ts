@@ -64,6 +64,8 @@ export interface WorkflowDiagramStageResponse extends WorkflowDiagramMetricsResp
   readonly status?: WorkflowDiagramStatus;
   readonly lastOutcome?: string;
   readonly activeRuns?: readonly WorkflowDiagramActiveRunResponse[];
+  /** A route out of this stage completes the workflow and closes the WorkItem. */
+  readonly closesWorkItem?: true;
   readonly children: readonly WorkflowDiagramChildResponse[];
 }
 

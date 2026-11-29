@@ -5,11 +5,13 @@ import {
 } from '../../activities/index.js';
 import type { CompiledStage } from '../contracts/config.js';
 import type { StageName } from '../contracts/identifiers.js';
+import { WorkflowRole } from '../contracts/vocabulary.js';
 
 export interface WorkflowCompileDiagnostic {
   readonly workflow: string;
   readonly stage: string;
   readonly outcome: string;
+  readonly role: WorkflowRole;
   readonly message: string;
 }
 
@@ -23,6 +25,7 @@ export function reportUnroutedOutcomes(
   stages: Readonly<Record<StageName, CompiledStage>>,
   activities: ActivityRegistry,
   report: (diagnostic: WorkflowCompileDiagnostic) => void,
+  role: WorkflowRole = WorkflowRole.Root,
 ): void {
   for (const [stage, configured] of Object.entries(stages)) {
     for (const outcome of activities.describe(configured.activity).outcomeKinds) {
@@ -35,6 +38,7 @@ export function reportUnroutedOutcomes(
         workflow,
         stage,
         outcome,
+        role,
         message: `Workflow "${workflow}" stage "${stage}": declared outcome "${outcome}" has no route.`,
       });
     }

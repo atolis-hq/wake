@@ -176,6 +176,14 @@ export const CandidateSourceKind = defineClosedVocabulary({
 
 export type CandidateSourceKind = ValueOf<typeof CandidateSourceKind>;
 
+/** Whether a workflow is started directly (`root`) or only launched by another workflow (`child`). */
+export const WorkflowRole = defineClosedVocabulary({
+  Root: 'root',
+  Child: 'child',
+} as const);
+
+export type WorkflowRole = ValueOf<typeof WorkflowRole>;
+
 export const DeliveryCompletion = defineClosedVocabulary({
   /** The parent may finish once the current candidate has an effective QA pass. */
   QaApproved: 'qa-approved',

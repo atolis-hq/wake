@@ -65,6 +65,7 @@ describe('compileWorkflow', () => {
         workflow: 'delivery',
         stage: 'implement',
         outcome,
+        role: 'root',
         message: `Workflow "delivery" stage "implement": declared outcome "${outcome}" has no route.`,
       })),
     );

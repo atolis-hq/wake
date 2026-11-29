@@ -11,6 +11,10 @@ export const queryKeys = {
   },
   resources: { list: ['resources', 'list'] as const },
   orchestration: { list: ['orchestration', 'list'] as const },
+  workflows: {
+    list: ['workflows', 'list'] as const,
+    detail: (name: string) => ['workflows', 'detail', name] as const,
+  },
   workflowDiagrams: { get: (workItemKey = '') => ['workflowDiagrams', workItemKey] as const },
   execution: {
     runs: ['execution', 'runs'] as const,

@@ -38,6 +38,7 @@ import {
 } from './system-decoders.js';
 import { decodeOrphanedInstructions, decodeTrigger, decodeTriggers } from './trigger-decoders.js';
 import { decodeRunnerUsage } from './usage-decoders.js';
+import { decodeWorkflowDetail, decodeWorkflowSummaries } from './workflow-catalogue-decoders.js';
 
 export class ApiProblem extends Error {
   constructor(readonly problem: WakeProblemDetails) {
@@ -235,6 +236,17 @@ export class WakeApiClient {
       this.get(
         `/workflow-instances${query({ cursor })}`,
         collectionDecoder(decodeWorkflow),
+        signal,
+      ),
+  };
+
+  readonly workflows = {
+    list: (signal?: AbortSignal) =>
+      this.get('/workflows', resourceDecoder(decodeWorkflowSummaries), signal),
+    detail: (name: string, signal?: AbortSignal) =>
+      this.get(
+        `/workflows/${encodeURIComponent(name)}`,
+        resourceDecoder(decodeWorkflowDetail),
         signal,
       ),
   };

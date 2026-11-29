@@ -90,6 +90,22 @@ triggers sharing that scope. Triggers themselves are configured in Wake's
 configuration files; see [configuration](configuration.md) and
 [workflows](workflows.md).
 
+## Workflows
+
+Workflows (`/workflows`, also the Workflows tab of System) lists configured
+workflows grouped as **Root workflows** and **Child workflows** by their
+`role`, name only. Open one (`/workflows/<name>`) for two separate sections:
+
+- **Definition**: the diagram (stages with a `concludesWork: true` route are
+  marked "closes work item"), entry stage, stages and routes, runner pool and
+  workspace mode, linked child workflows, configuration warnings, and recent
+  instances.
+- **Started by**: the `orchestration.workflowSelectors` that target it (with
+  position and any earlier selector with an identical match), the
+  `controlPlane.triggers` that target it, and the parent workflows that launch
+  it through `watches` or delegation. Orphans and role mismatches are flagged
+  here, the same ones `wake doctor` reports.
+
 ## Events
 
 Events provides a system-wide view of the durable event history. Use it to

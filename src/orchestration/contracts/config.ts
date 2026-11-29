@@ -5,6 +5,7 @@ import {
   DelegationOutputKind,
   DeliveryCompletion,
   WorkflowArtifactOutputKind,
+  WorkflowRole,
   WorkflowStatus,
 } from './vocabulary.js';
 
@@ -20,7 +21,7 @@ import {
 import { WorkspaceMode, type WorkspaceMode as WorkspaceModeType } from '../../execution/index.js';
 import { MatchMode } from '../../kernel/index.js';
 import type { CommandName, SignalName, StageName, WatchId, WorkflowName } from './identifiers.js';
-import type { TransitionTargetKind } from './vocabulary.js';
+import type { TransitionTargetKind, WorkflowRole as WorkflowRoleType } from './vocabulary.js';
 
 export interface ActivityExecutionConfig {
   readonly workspace?: WorkspaceModeType | undefined;
@@ -242,18 +243,105 @@ export const workflowOutputSchema = z
   })
   .strict();
 
-export const workflowDefinitionConfigSchema = z
-  .object({
-    entry: identifier.optional(),
-    delegation: delegationPolicySchema.optional(),
-    outputs: z.record(identifier, workflowOutputSchema).optional(),
-    commands: z.record(commandName, supplementalCommandConfigSchema).optional(),
-    watches: z.array(watchConfigSchema).readonly().optional(),
-    stages: z
-      .record(identifier, stageConfigSchema)
-      .refine((value) => Object.keys(value).length > 0),
-  })
-  .strict();
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const decideCompletion = (route: unknown): unknown =>
+  isRecord(route) && route.then === ActivityOutcomeKind.Done && route.concludesWork === undefined
+    ? { ...route, concludesWork: false }
+    : route;
+
+function defaultRouteDecisions(route: unknown): unknown {
+  const decided = decideCompletion(route);
+  if (!isRecord(decided)) return decided;
+  return {
+    ...decided,
+    ...(Array.isArray(decided.watchGates)
+      ? {
+          watchGates: decided.watchGates.map((gate: unknown) =>
+            isRecord(gate) && gate.onReject !== undefined
+              ? { ...gate, onReject: decideCompletion(gate.onReject) }
+              : gate,
+          ),
+        }
+      : {}),
+    ...(Array.isArray(decided.resourceTransitions)
+      ? { resourceTransitions: decided.resourceTransitions.map(decideCompletion) }
+      : {}),
+  };
+}
+
+/**
+ * A child workflow may omit the completion decision, which means "do not close the WorkItem".
+ * Defaulting happens before route validation so the root rule stays a single schema rule.
+ */
+export function defaultChildCompletionDecisions(input: unknown): unknown {
+  if (!isRecord(input) || input.role !== WorkflowRole.Child || !isRecord(input.stages))
+    return input;
+  const stages = Object.fromEntries(
+    Object.entries(input.stages).map(([stageId, stage]) => [
+      stageId,
+      isRecord(stage) && isRecord(stage.on)
+        ? {
+            ...stage,
+            on: Object.fromEntries(
+              Object.entries(stage.on).map(([outcome, route]) => [
+                outcome,
+                defaultRouteDecisions(route),
+              ]),
+            ),
+          }
+        : stage,
+    ]),
+  );
+  return { ...input, stages };
+}
+
+type ParsedStageConfig = z.infer<typeof stageConfigSchema>;
+
+/** Lists every explicit `concludesWork: true` declaration in a parsed workflow's routes. */
+function concludingDeclarations(stages: Readonly<Record<string, ParsedStageConfig>>): string[] {
+  const found: string[] = [];
+  for (const [stageId, stage] of Object.entries(stages)) {
+    for (const [outcome, route] of Object.entries(stage.on)) {
+      const base = `${stageId}:${outcome}`;
+      if (route.concludesWork === true) found.push(base);
+      for (const gate of route.watchGates ?? [])
+        if (typeof gate !== 'string' && gate.onReject?.concludesWork === true)
+          found.push(`${base}:watch:${gate.watch}`);
+      for (const entry of route.resourceTransitions ?? [])
+        if (entry.concludesWork === true) found.push(`${base}:resourceTransitions`);
+    }
+  }
+  return found;
+}
+
+export const workflowDefinitionConfigSchema = z.preprocess(
+  defaultChildCompletionDecisions,
+  z
+    .object({
+      /** `root` (default) is started directly; `child` is only launched by another workflow. */
+      role: z.enum([WorkflowRole.Root, WorkflowRole.Child]).optional(),
+      entry: identifier.optional(),
+      delegation: delegationPolicySchema.optional(),
+      outputs: z.record(identifier, workflowOutputSchema).optional(),
+      commands: z.record(commandName, supplementalCommandConfigSchema).optional(),
+      watches: z.array(watchConfigSchema).readonly().optional(),
+      stages: z
+        .record(identifier, stageConfigSchema)
+        .refine((value) => Object.keys(value).length > 0),
+    })
+    .strict()
+    .superRefine((value, context) => {
+      if (value.role !== WorkflowRole.Child) return;
+      for (const route of concludingDeclarations(value.stages))
+        context.addIssue({
+          code: 'custom',
+          path: ['stages'],
+          message: `child workflow route ${route} must not declare concludesWork: true; the parent concludes the work`,
+        });
+    }),
+);
 
 // A single identifier is shorthand for a one-entry list, so every facet is matched the same way.
 const selectorValues = z
@@ -374,6 +462,7 @@ export interface CompiledWatch extends Omit<WatchConfig, 'workflow' | 'while' | 
 }
 
 export interface CompiledWorkflow {
+  readonly role: WorkflowRoleType;
   readonly delegation?: DelegationPolicy;
   readonly outputs?: Readonly<Record<string, z.infer<typeof workflowOutputSchema>>>;
   readonly remainingAgentSteps?: Readonly<Record<StageName, number>>;

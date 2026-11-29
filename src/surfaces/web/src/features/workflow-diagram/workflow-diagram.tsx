@@ -654,6 +654,7 @@ export function WorkflowDiagramView({ diagram }: { readonly diagram: WorkflowDia
                 <div>
                   <div className={styles.stageTitleRow}>
                     <strong className={boardStyles.cardTitle}>{stage.label}</strong>
+                    {stage.closesWorkItem === true ? <small>closes work item</small> : null}
                   </div>
                 </div>
                 {direction === 'DOWN' && isRunAware && !isExpanded ? (

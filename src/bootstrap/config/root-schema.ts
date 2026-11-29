@@ -5,7 +5,9 @@ import { controlPlaneConfigSchema, type ControlPlaneConfig } from '../../control
 import { executionConfigSchema, type ExecutionConfig } from '../../execution/index.js';
 import { integrationsConfigSchema, type IntegrationsConfig } from '../../integrations/index.js';
 import {
+  analyseWorkflowReferences,
   workflowDefinitionConfigSchema,
+  WorkflowReferenceSeverity,
   workflowSelectorConfigSchema,
 } from '../../orchestration/index.js';
 import { resourcesConfigSchema, type ResourcesConfig } from '../../resources/index.js';
@@ -162,6 +164,20 @@ export const rootConfigSchema = z
   })
   .strict()
   .superRefine((value, context) => {
+    // Selecting or triggering a child would run it with no parent to gate it.
+    const references = analyseWorkflowReferences({
+      workflows: value.orchestration.workflows,
+      selectors: value.orchestration.workflowSelectors,
+      triggers: value.controlPlane.triggers,
+      defaultWorkflow: value.orchestration.default,
+    });
+    for (const diagnostic of references.diagnostics)
+      if (diagnostic.severity === WorkflowReferenceSeverity.Error)
+        context.addIssue({
+          code: 'custom',
+          path: ['orchestration', 'workflows', diagnostic.workflow, 'role'],
+          message: diagnostic.message,
+        });
     const ids = new Set<string>();
     for (const [index, trigger] of value.controlPlane.triggers.entries()) {
       const path = ['controlPlane', 'triggers', index];

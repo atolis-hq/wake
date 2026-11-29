@@ -23,7 +23,11 @@ import {
   workflowName,
   type StageName,
 } from '../contracts/identifiers.js';
-import { ApprovalAuthorityKind, TransitionTargetKind } from '../contracts/vocabulary.js';
+import {
+  ApprovalAuthorityKind,
+  TransitionTargetKind,
+  WorkflowRole,
+} from '../contracts/vocabulary.js';
 import { defaultApprovalAwait } from './approval-defaults.js';
 import { compileCommands } from './command-compiler.js';
 import { reportUnroutedOutcomes, type WorkflowCompileDiagnostic } from './compile-diagnostics.js';
@@ -63,7 +67,13 @@ export function compileWorkflow(
   const watches = compileWatches(config, rawStageNames, knownWorkflowNames);
   assertReachable(compiledEntry, stages);
   assertCyclesBounded(stages);
-  reportUnroutedOutcomes(name, stages, activities, reportDiagnostic);
+  reportUnroutedOutcomes(
+    name,
+    stages,
+    activities,
+    reportDiagnostic,
+    config.role ?? WorkflowRole.Root,
+  );
   return Object.freeze({
     remainingAgentSteps: Object.freeze(
       remainingAgentSteps(
@@ -74,6 +84,7 @@ export function compileWorkflow(
     ...(config.delegation === undefined ? {} : { delegation: config.delegation }),
     ...(config.outputs === undefined ? {} : { outputs: config.outputs }),
     name: compiledName,
+    role: config.role ?? WorkflowRole.Root,
     entry: compiledEntry,
     commands: Object.freeze(commands),
     watches: Object.freeze(watches),
