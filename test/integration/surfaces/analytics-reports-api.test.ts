@@ -313,7 +313,7 @@ it('preserves breakdown metrics and sample counts through the report API', async
 });
 
 it('preserves outcome totals and UTC start buckets through the API', async () => {
-  const { journal, dispatcher } = fixture();
+  const { journal, dispatcher, projections } = fixture();
   for (const [index, startedAt] of [
     '2026-07-30T00:00:00.000Z',
     '2026-07-30T00:00:00.000Z',
@@ -335,6 +335,7 @@ it('preserves outcome totals and UTC start buckets through the API', async () =>
       ).event,
     ]);
   }
+  await maintainAnalytics(journal, projections);
   const response = await dispatcher.dispatch(
     'GET',
     '/api/v1/observability/reports?window=3d&report=run-outcomes-over-time',
