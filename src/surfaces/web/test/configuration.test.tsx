@@ -47,12 +47,13 @@ describe('configuration page commands tab', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.queryByLabelText('Workflow Dark Factory')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'dark-factory' })).toBeNull();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('tab', { name: 'Workflows' }));
 
-    expect(await screen.findByLabelText('Workflow Dark Factory')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Dark Factory' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'dark-factory' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Root workflows' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Child workflows' })).toBeTruthy();
   });
 
   it('shows workflows without waiting for the configuration read', async () => {
@@ -65,7 +66,7 @@ describe('configuration page commands tab', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('tab', { name: 'Workflows' }));
 
-    expect(await screen.findByLabelText('Workflow Dark Factory')).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'dark-factory' })).toBeTruthy();
     expect(screen.queryByText('Loading redacted configuration')).toBeNull();
   });
 
@@ -132,8 +133,8 @@ function client() {
             },
             meta: { asOf },
           }
-        : url.includes('/workflow-diagrams')
-          ? { data: { diagrams: [diagram()] }, meta: { asOf } }
+        : url.endsWith('/workflows')
+          ? { data: { workflows: [{ name: 'dark-factory', role: 'root' }] }, meta: { asOf } }
           : url.endsWith('/system/commands')
             ? {
                 data: {
@@ -164,8 +165,11 @@ function client() {
 function loadingClient() {
   return new WakeApiClient(async (input) => {
     if (String(input).endsWith('/system/configuration')) return new Promise<Response>(() => {});
-    const body = String(input).includes('/workflow-diagrams')
-      ? { data: { diagrams: [diagram()] }, meta: { asOf: '2026-08-18T10:00:00.000Z' } }
+    const body = String(input).endsWith('/workflows')
+      ? {
+          data: { workflows: [{ name: 'dark-factory', role: 'root' }] },
+          meta: { asOf: '2026-08-18T10:00:00.000Z' },
+        }
       : { data: {}, meta: { asOf: '2026-08-18T10:00:00.000Z' } };
     return new Response(JSON.stringify(body), {
       status: 200,
