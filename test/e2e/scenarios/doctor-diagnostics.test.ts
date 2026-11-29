@@ -93,6 +93,36 @@ describe('E2E-OPS-002: doctor diagnostics — prompt templates and provider conn
     );
   });
 
+  it('reports orphan workflows as role notices without failing', async () => {
+    const world = await ProcessWorld.create();
+    worlds.push(world);
+    await world.tick();
+    const stage = `  stages:
+    implement:
+      activity: agent
+      with: { template: implement }
+      execution: { workspace: none, runnerPool: standard }
+      on:
+        done: { then: done, concludesWork: false }
+`;
+    await writeFile(
+      join(world.wakeRoot, 'config.workflows.yaml'),
+      `default:\n${stage}lonely:\n${stage}kid:\n  role: child\n${stage}`,
+    );
+
+    const report = await runDoctor(world.wakeRoot);
+
+    expect(report.notices).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('workflow role: root workflow "lonely" is never selected'),
+        expect.stringContaining('workflow role: child workflow "kid" is never launched'),
+      ]),
+    );
+    expect(report.failures).toEqual(
+      expect.not.arrayContaining([expect.stringMatching(/workflow role/)]),
+    );
+  });
+
   it('does not fail on a referenced prompt template once it exists and validates', async () => {
     const world = await ProcessWorld.create();
     worlds.push(world);

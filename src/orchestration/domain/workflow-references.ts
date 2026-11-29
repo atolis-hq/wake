@@ -1,13 +1,13 @@
+import { defineClosedVocabulary, type ValueOf } from '../../kernel/index.js';
 import type { WorkflowDefinitionConfig, WorkflowSelectorConfig } from '../contracts/config.js';
 import { WorkflowRole } from '../contracts/vocabulary.js';
 
-export const WorkflowReferenceSeverity = {
+export const WorkflowReferenceSeverity = defineClosedVocabulary({
   Error: 'error',
   Warning: 'warning',
-} as const;
+} as const);
 
-export type WorkflowReferenceSeverity =
-  (typeof WorkflowReferenceSeverity)[keyof typeof WorkflowReferenceSeverity];
+export type WorkflowReferenceSeverity = ValueOf<typeof WorkflowReferenceSeverity>;
 
 export interface WorkflowReferenceDiagnostic {
   readonly severity: WorkflowReferenceSeverity;
@@ -99,6 +99,16 @@ function childDiagnostics(name: string, started: WorkflowStartedBy) {
         `workflowSelectors[${index}] starts child workflow "${name}" directly; only a root workflow can be selected`,
       ),
     ),
+    // Work no selector matches falls back to the default workflow, so it is a direct start too.
+    ...(started.isDefault
+      ? [
+          diagnostic(
+            WorkflowReferenceSeverity.Error,
+            name,
+            `orchestration.default names child workflow "${name}"; the default workflow starts work directly and must be a root workflow`,
+          ),
+        ]
+      : []),
     ...started.triggers.map((id) =>
       diagnostic(
         WorkflowReferenceSeverity.Error,

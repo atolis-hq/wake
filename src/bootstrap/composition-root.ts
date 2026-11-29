@@ -78,6 +78,7 @@ import {
   createDelegationReviewPolicy,
   createOrchestrationService,
   workflowInstanceId,
+  type WorkflowCompileDiagnostic,
 } from '../orchestration/index.js';
 import {
   ResourceCorrelationProvenance,
@@ -147,6 +148,8 @@ export interface CompositionRootOptions {
 
 export interface CompositionRoot {
   readonly workflowNotices: readonly string[];
+  /** The structured form of `workflowNotices`, carrying workflow, stage, outcome and role. */
+  readonly workflowDiagnostics: readonly WorkflowCompileDiagnostic[];
   readonly triggers: TriggerService;
   readonly config: ResolvedWakeModulesConfig;
   readonly fakeScenarios: FakeScenarioResolver;
@@ -263,6 +266,7 @@ async function createApplicationServices(
       { authorize: (request) => orchestration.authorizeParentAction(request) },
     );
   const workflowNotices: string[] = [];
+  const workflowDiagnostics: WorkflowCompileDiagnostic[] = [];
   const definitions = Object.fromEntries(
     Object.entries(config.orchestration.workflows).map(([name, definition]) => [
       name,
@@ -273,6 +277,7 @@ async function createApplicationServices(
         Object.keys(config.orchestration.workflows),
         (diagnostic) => {
           workflowNotices.push(diagnostic.message);
+          workflowDiagnostics.push(diagnostic);
           process.stderr.write(`Warning: ${diagnostic.message}\n`);
         },
       ),
@@ -489,6 +494,7 @@ async function createApplicationServices(
     config,
     fakeScenarios,
     workflowNotices,
+    workflowDiagnostics,
     paths,
     maintenance,
     clock,
@@ -540,6 +546,7 @@ export async function createCompositionRoot(
     config,
     fakeScenarios,
     workflowNotices,
+    workflowDiagnostics,
     paths,
     maintenance,
     clock,
@@ -648,6 +655,7 @@ export async function createCompositionRoot(
   processorRuntime.register([activationSchedulerSubscriber.processor, ...runtime.processors]);
   return {
     workflowNotices,
+    workflowDiagnostics,
     config,
     fakeScenarios,
     paths,

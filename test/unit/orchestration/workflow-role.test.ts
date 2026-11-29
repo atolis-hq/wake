@@ -174,6 +174,23 @@ describe('workflow reference analysis', () => {
     ]);
   });
 
+  it('reports a child named as the default workflow as an error', () => {
+    const result = analyseWorkflowReferences({
+      workflows: { main: def('root'), kid: def('child') },
+      selectors: [],
+      triggers: [],
+      defaultWorkflow: 'kid',
+    });
+    expect(
+      result.diagnostics.filter((d) => d.severity === WorkflowReferenceSeverity.Error),
+    ).toEqual([
+      expect.objectContaining({
+        workflow: 'kid',
+        message: expect.stringContaining('orchestration.default names child workflow "kid"'),
+      }),
+    ]);
+  });
+
   it('warns when a launched workflow is not marked child', () => {
     const result = analyse({
       main: def('root', { watches: [watch('kid')] }),

@@ -55,10 +55,12 @@ export function createWorkflowCatalogueApplications(
         .filter((diagnostic) => diagnostic.workflow === name)
         .map((diagnostic) => diagnostic.message);
       const instances = (await root.projections.list<WorkflowInstanceView | null>('orchestration'))
-        .flatMap((entry) => (entry.value === null ? [] : [entry.value]))
-        .filter((instance) => instance.workflowName === name)
-        .slice(-RECENT_INSTANCE_LIMIT)
-        .reverse();
+        // Most recently updated first, by the journal position that last touched the instance.
+        .flatMap((entry) => (entry.value === null ? [] : [entry]))
+        .filter((entry) => entry.value?.workflowName === name)
+        .sort((left, right) => right.lastGlobalPosition - left.lastGlobalPosition)
+        .slice(0, RECENT_INSTANCE_LIMIT)
+        .flatMap((entry) => (entry.value === null ? [] : [entry.value]));
       const data: WorkflowDetailResponse = {
         name,
         role: definition.role,
@@ -72,9 +74,9 @@ export function createWorkflowCatalogueApplications(
               ...(definition.delegation?.workflows ?? []),
             ]),
           ],
-          warnings: root.workflowNotices.filter((notice) =>
-            notice.startsWith(`Workflow "${name}" `),
-          ),
+          warnings: root.workflowDiagnostics
+            .filter((diagnostic) => diagnostic.workflow === name)
+            .map((diagnostic) => diagnostic.message),
           recentInstances: instances.map((instance) => ({
             workflowInstanceId: instance.workflowInstanceId,
             workItemKey: toWorkItemKey(instance.workItemId),
