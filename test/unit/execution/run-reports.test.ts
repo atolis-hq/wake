@@ -620,3 +620,85 @@ it('aggregates independent usage samples including zeros and excludes absent or 
     expect(rows.reduce((sum, row) => sum + row.durationMs, 0)).toBe(2000);
   }
 });
+
+it('reconciles unique run streams, lifecycle updates and retries across UTC buckets', async () => {
+  const journal = new InMemoryEventJournal(clock);
+  const window = reportWindow(ReportWindowId.ThreeDays, now);
+  const starts = [
+    window.from,
+    '2026-07-30T00:00:00.000Z',
+    '2026-07-30T00:00:00.000Z',
+    '2026-07-31T06:00:00.000Z',
+    '2026-08-01T12:00:00.000Z',
+  ];
+  const outcomes = [
+    ActivityOutcomeKind.Failed,
+    ActivityOutcomeKind.Done,
+    ActivityOutcomeKind.Blocked,
+    ActivityOutcomeKind.Waiting,
+    undefined,
+  ];
+  for (const [index, startedAt] of starts.entries()) {
+    const stream = runStream(runId(`reconcile-${index}`));
+    await journal.appendToStream(stream, 0, [
+      eventEnvelope(
+        ExecutionEventType.RunPreparationStarted,
+        {
+          activationId: 'shared-activation',
+          activity: 'agent',
+          workflowInstanceId: 'workflow-1',
+          orchestrationGroupId: 'group-1',
+          attempt: index + 1,
+          startedAt,
+        },
+        stream,
+      ).event,
+    ]);
+    await journal.appendToStream(stream, 1, [
+      eventEnvelope(
+        ExecutionEventType.RunStarted,
+        {
+          activationId: 'shared-activation',
+          activity: 'agent',
+          workflowInstanceId: 'workflow-1',
+          orchestrationGroupId: 'group-1',
+          attempt: index + 1,
+          startedAt,
+        },
+        stream,
+      ).event,
+    ]);
+    if (outcomes[index] !== undefined) {
+      await journal.appendToStream(stream, 2, [
+        eventEnvelope(
+          ExecutionEventType.RunSucceeded,
+          {
+            finishedAt: now,
+            outcome: { kind: outcomes[index] },
+          },
+          stream,
+        ).event,
+      ]);
+    }
+  }
+  const { report, summary } = await queryRunAnalytics(journal, { window });
+  expect(summary.runs).toBe(new Set(starts.map((_, index) => `reconcile-${index}`)).size);
+  expect(report.totals).toEqual({
+    completed: 1,
+    blocked: 1,
+    'awaiting-approval': 1,
+    failed: 1,
+    other: 1,
+  });
+  for (const { id } of report.series) {
+    expect(report.buckets.reduce((sum, bucket) => sum + bucket.values[id]!, 0)).toBe(
+      report.totals[id],
+    );
+  }
+  const counts = report.buckets.map(({ values }) =>
+    Object.values(values).reduce((sum, count) => sum + count, 0),
+  );
+  expect(counts.reduce((sum, count) => sum + count, 0)).toBe(summary.runs);
+  expect(counts.filter(Boolean)).toEqual([1, 2, 1, 1]);
+  expect(Math.max(...counts)).toBe(2);
+});

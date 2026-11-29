@@ -36,6 +36,19 @@ cancelled, ambiguous, and unrecognized outcomes map to other. Overall `totals`
 use the same population and mapping as the buckets. Series descriptors provide
 labels, so callers do not need a separate outcome label catalogue.
 
+Run identity is the run stream ID. Lifecycle updates (including preparation,
+runner results, terminal updates and recovery/operator resolutions) fold into
+one latest Run record. Distinct retry-attempt Run records count separately even
+for the same activation; attempt numbers do not deduplicate them.
+
+The chart legend labels outcome totals as “Selected window totals”. Their sum
+equals the summary Runs count and the sum of all stacked bucket values for the
+same window and journal facts. “Peak bucket” is the maximum sum of series values
+within any single UTC bucket, rather than the window total. For example, outcome
+totals of 177 + 10 + 49 + 47 + 5 give 288 runs, while the busiest bucket may contain
+91 runs. Expand “Bucket values” to reconcile the outcomes and buckets. Independent
+requests can observe different latest facts if runs change between scans.
+
 Summary fields are `runs`, `completed`, `blockedOrAwaitingApproval`, `failed`,
 `totalTokens`, `totalCostUsd`, `medianRunDurationMs`, `workItemsDone`, and
 `medianEndToEndDurationMs`. Run metrics use the start cohort. Known token fields

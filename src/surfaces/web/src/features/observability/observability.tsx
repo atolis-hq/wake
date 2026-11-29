@@ -235,6 +235,7 @@ function OutcomeChart({ data }: { readonly data: TimeSeriesReport }) {
         description={`${data.window.from} to ${data.window.to} (UTC)`}
       />
       <div className={reportStyles.legend}>
+        <span>Selected window totals:</span>
         {data.series.map(({ id, title }, index) => (
           <span key={id}>
             <i style={{ backgroundColor: colors[index % colors.length] }} />
@@ -249,7 +250,8 @@ function OutcomeChart({ data }: { readonly data: TimeSeriesReport }) {
         aria-label={data.report.title}
       >
         <text x="0" y="12">
-          {formatReportValue(max, data.series[0]?.unit)} {data.series[0]?.unit ?? 'runs'}
+          Peak bucket: {formatReportValue(max, data.series[0]?.unit)}{' '}
+          {data.series[0]?.unit ?? 'runs'}
         </text>
         {data.buckets.map((bucket, index) => {
           let offset = 0;
