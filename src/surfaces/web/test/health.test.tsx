@@ -17,6 +17,11 @@ describe('adapter health table', () => {
     expect(await screen.findByRole('heading', { name: 'System checks' })).toBeTruthy();
     expect(screen.getByText('journal')).toBeTruthy();
     expect(screen.getByText('1 healthy')).toBeTruthy();
+    expect(screen.getByText('Wake degraded')).toBeTruthy();
+    const contributors = screen.getByRole('list', { name: 'Adapter checks' });
+    expect(within(contributors).getByText('3 consecutive failures')).toBeTruthy();
+    expect(within(contributors).getByText('Needs attention')).toBeTruthy();
+    expect(screen.getByText('Health snapshot')).toBeTruthy();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Adapter health' }), { button: 0 });
     const table = await screen.findByRole('list', { name: 'Adapter health' });
     expect(within(table).getAllByRole('listitem')).toHaveLength(2); // one card per check

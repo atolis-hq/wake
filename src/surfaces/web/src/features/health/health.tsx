@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import type { HealthResponse } from '../../../../api/contracts/index.js';
 import { useApiClient } from '../../api/context.js';
 import { queryKeys } from '../../api/query-keys.js';
 import { refreshPolicy } from '../../api/refresh-policy.js';
@@ -214,6 +215,19 @@ export function HealthPage() {
               title="Runner availability"
               description="Agent CLIs Wake can dispatch to. Pause one to stop new work reaching it."
             />
+            <Hint>
+              Sampled independently of the Health snapshot; runner availability does not affect
+              overall Health status.
+              {runners.data && (
+                <>
+                  {' '}
+                  Last sampled:{' '}
+                  <time dateTime={runners.data.meta.asOf}>
+                    {new Date(runners.data.meta.asOf).toLocaleString()}
+                  </time>
+                </>
+              )}
+            </Hint>
             {runners.isPending ? (
               <LoadingState label="Loading runners" />
             ) : runners.error && !runners.data ? (
@@ -261,20 +275,7 @@ export function HealthPage() {
   );
 }
 
-function HealthOverview({
-  health,
-}: {
-  readonly health: {
-    readonly status: 'ok' | 'degraded';
-    readonly version: string;
-    readonly checkedAt: string;
-    readonly checks?: readonly {
-      readonly name: string;
-      readonly status: 'ok' | 'degraded';
-      readonly detail?: string;
-    }[];
-  };
-}) {
+function HealthOverview({ health }: { readonly health: HealthResponse }) {
   const checks = health.checks ?? [];
   const healthy = checks.filter((check) => check.status === 'ok');
   const degraded = checks.filter((check) => check.status === 'degraded');
@@ -290,13 +291,39 @@ function HealthOverview({
         items={[
           { label: 'Version', value: health.version },
           {
-            label: 'Last checked',
+            label: 'Health snapshot',
             value: (
               <time dateTime={health.checkedAt}>{new Date(health.checkedAt).toLocaleString()}</time>
             ),
           },
         ]}
       />
+      <Hint>
+        Overall status includes the system and adapter checks in this snapshot. Adapter checks
+        reflect their latest operation; recovery appears after a successful operation. Runner
+        availability is sampled separately and does not affect overall status.
+      </Hint>
+      <SectionHeader title="Adapter checks" />
+      {(health.adapters?.length ?? 0) === 0 ? (
+        <EmptyState>No adapter health reported</EmptyState>
+      ) : (
+        <ItemList label="Adapter checks">
+          {[...(health.adapters ?? [])]
+            .sort((a, b) => Number(b.status === 'degraded') - Number(a.status === 'degraded'))
+            .map((check) => (
+              <ItemRow
+                key={`${check.adapter}:${check.scope}:${check.channel}`}
+                title={`${check.adapter} · ${check.scope} · ${check.channel}`}
+                meta={check.detail && <span>{check.detail}</span>}
+                actions={
+                  <StatusBadge tone={check.status === 'ok' ? 'good' : 'warning'}>
+                    {check.status === 'degraded' ? 'Needs attention' : check.status}
+                  </StatusBadge>
+                }
+              />
+            ))}
+        </ItemList>
+      )}
       <SectionHeader
         title="System checks"
         description={
