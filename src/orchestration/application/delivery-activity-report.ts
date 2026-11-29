@@ -1,14 +1,13 @@
-import { scanJournal, yieldScan, type EventEnvelope, type EventJournal } from '@atolis-hq/eventing';
+import { yieldScan, type EventEnvelope } from '@atolis-hq/eventing';
 import { ExecutionEventType, selectRunExecutionEvent } from '../../execution/index.js';
 import {
   defineClosedVocabulary,
-  type ReportDefinition,
   type ReportQuery,
   type TimeSeriesReport,
 } from '../../kernel/index.js';
 import { selectOrchestrationEvent } from '../contracts/event-decoder.js';
 import { OrchestrationEventType } from '../contracts/events.js';
-import { readCompletionFacts, type CompletionFacts } from './work-completion-summary.js';
+import type { CompletionFacts } from './work-completion-summary.js';
 
 export const DeliveryActivityReportId = defineClosedVocabulary({
   Activity: 'delivery-activity',
@@ -36,10 +35,6 @@ const series = [
   },
 ];
 
-export function createDeliveryActivityReport(journal: EventJournal): ReportDefinition {
-  return { ...descriptor, query: (query) => queryDeliveryActivity(journal, query) };
-}
-
 /**
  * Counts three distinct populations that must never be summed into one throughput figure:
  * - root deliveries: the first primary completion of each non-delegated WorkItem;
@@ -49,14 +44,14 @@ export function createDeliveryActivityReport(journal: EventJournal): ReportDefin
  *   a reservation assignment that `replaces` an original, or a recorded maintenance producer.
  *   QA activations and stage names are never inferred as correction.
  */
-interface DeliveryFacts {
+export interface DeliveryFacts {
   readonly resultTimes: Map<string, number>;
   readonly correctiveInstances: Set<string>;
   readonly correctiveActivations: Set<string>;
   readonly runs: { activationId: string; workflowInstanceId: string; startedAt: number }[];
 }
 
-function acceptDeliveryFact(facts: DeliveryFacts, event: EventEnvelope): void {
+export function acceptDeliveryFact(facts: DeliveryFacts, event: EventEnvelope): void {
   const run = selectRunExecutionEvent(event);
   if (run !== null) {
     if (
@@ -107,19 +102,11 @@ function correctiveStarts(facts: DeliveryFacts): Map<string, number> {
   return firstStart;
 }
 
-export async function queryDeliveryActivity(
-  journal: EventJournal,
+export async function deliveryActivityFromFacts(
+  roots: CompletionFacts,
+  facts: DeliveryFacts,
   query: ReportQuery,
-  shared?: CompletionFacts,
 ) {
-  const roots = shared ?? (await readCompletionFacts(journal, query));
-  const facts: DeliveryFacts = {
-    resultTimes: new Map(),
-    correctiveInstances: new Set(),
-    correctiveActivations: new Set(),
-    runs: [],
-  };
-  for await (const event of scanJournal(journal, query.signal)) acceptDeliveryFact(facts, event);
   const firstStart = correctiveStarts(facts);
   const resultTimes = facts.resultTimes;
 

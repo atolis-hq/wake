@@ -3,6 +3,7 @@ import { ExecutionEventType } from '../execution/index.js';
 import { WorkEventType } from '../work/index.js';
 
 export interface AnalyticsProjectionView {
+  readonly asOf?: string;
   readonly events: number;
   readonly workItems: number;
   readonly runs: number;
@@ -21,6 +22,7 @@ export const analyticsProjection: ProjectionDefinition<AnalyticsProjectionView> 
     const workItems = event.event.eventType === WorkEventType.ItemCreated ? 1 : 0;
     const runs = event.event.eventType === ExecutionEventType.RunStarted ? 1 : 0;
     return {
+      asOf: event.event.occurredAt,
       events: previous.events + 1,
       workItems: previous.workItems + workItems,
       runs: previous.runs + runs,

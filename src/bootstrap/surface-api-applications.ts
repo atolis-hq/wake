@@ -334,7 +334,13 @@ async function recentEvents(
 
 function createObservabilityApplications(root: CompositionRoot, now: () => string) {
   return {
-    reports: createAnalyticsReports(root.journal, now, root.resolveResourceRepositoryIdentity),
+    reports: createAnalyticsReports(
+      root.projections,
+      now,
+      root.resolveResourceRepositoryIdentity,
+      root.checkpoints,
+      root.knownJournalPosition,
+    ),
     async metrics(query = { days: 7 }) {
       const collectedAt = now();
       const stored = await root.projections.read<AnalyticsProjectionView>(

@@ -1,7 +1,9 @@
 # Analytics API
 
-Analytics reports are computed on request from journal facts. No analytics
-projection is added. The existing `/api/v1/observability/metrics?days=1` endpoint
+Analytics reports aggregate persisted read models on request. Requests never read
+the event journal or catch models up. Background projection processors maintain
+run, workflow, resource, creation/completion and delivery provenance facts; explicit
+projection rebuilds remain journal based. The existing `/api/v1/observability/metrics?days=1` endpoint
 continues to provide today's system counters from `operator-analytics`; its
 existing `days` parameter and response are unchanged.
 
@@ -13,8 +15,24 @@ All routes require the same operator authentication as other API reads.
 | `GET /api/v1/observability/reports?window=1d&report=run-outcomes-over-time` | Selected report, window, series, totals and buckets. |
 | `GET /api/v1/observability/summary?window=1d` | Window and summary metrics. |
 
-Responses include `meta.asOf`, the query's collection time. Live queries use
-journal snapshots rather than the asynchronously updated analytics projection.
+Responses include `meta.asOf` and `meta.position` from maintained projection
+facts. These describe the last observed background position, not a request-time
+journal head check. Newly appended events appear after background maintenance.
+A model's checkpoint is the journal position its records are complete through, and
+`meta.position` is the lowest such position among the models the query uses (so it is
+never ahead of the data). A model that trails the newest known position by up to 1,000
+events (routine appends between background passes) is served as it stands. A model that
+has no checkpoint, or trails by more than that (a backfill or rebuild, which checkpoint
+after every 100-event batch), makes queries return HTTP 503 `analytics-not-ready` with
+`retryable: true` instead of partial counts. This is scoped to the models the selected
+query needs, so a rebuild of completion facts leaves run reports usable. On a home with
+fewer than 1,000 events a partly built model can be served; its `meta.position` then shows
+how far it is complete.
+After upgrading, the work-creation, workflow-completion and delivery fact models start empty;
+summary, throughput and delivery-activity return 503 until background maintenance has
+backfilled them (a long-running host does this; a standalone `wake ui` depends on one).
+Requests never repair missing models. Restart restores persisted models
+and checkpoints without analytics replay.
 Window identifiers are `1d`, `3d`, `5d`, and `7d`. Unknown report/window ids,
 unknown parameters, and repeated parameters return the established HTTP 422
 `invalid-query` problem with `violations`. Query requests require a window;
@@ -149,7 +167,30 @@ and runs without valid, nonnegative start/finish durations are excluded; zero
 durations qualify. Missing dimensions use `unknown`. Empty statistics are null
 ("No data" in the UI), and empty buckets remain present. The overall median
 matches the summary tile. Reports load asynchronously with loading, retry and
-empty states, using live facts without an additional projection. The duration
+empty states, using maintained facts. The duration
 response has `statistics`, `groups` (descriptors with value/statistics rows),
 and `buckets` (from/to plus statistics); statistics contain `count`,
 `medianMs`, and `averageMs`.
+
+## Reproducing latency measurements
+
+Run `npx tsx --tsconfig tsconfig.source.json scripts/benchmark-analytics.ts`.
+The deterministic fixtures contain 1,000 recent work items/workflows/runs and
+20,000 unrelated historical events (26,000 journal events), then add 4,000 old
+work items/workflows/runs and increase unrelated history to 100,000 events
+(130,000 journal events). Old records fall outside every report window.
+
+Fixture setup bulk-writes valid authoritative JSONL and applies the production
+projection definitions to persist final records and checkpoints. This avoids
+measuring thousands of setup fsyncs; it is not a background-maintenance benchmark.
+The integration tests separately exercise the production projection runtime,
+incremental maintenance, partial rebuild readiness, and persisted restoration.
+
+The baseline reproduces the former summary composition (a completion scan followed
+by concurrent run and delivery scans) and the former outcomes report (one journal
+scan computing every run product). Cold means a fresh adapter/store cache against
+the same filesystem dataset, not a flushed operating-system page cache. Each cold
+model query uses a new composition restored from persisted files without catch-up;
+summary and report cold measurements use independent stores. Warm is the immediately
+following identical request. The measurement excludes fixture generation, startup
+journal-index recovery, and background maintenance, and reports request wall time.

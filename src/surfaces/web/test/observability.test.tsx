@@ -131,7 +131,7 @@ it('keeps the report visible when the summary fails and retries only the summary
   expect(reports).toBe(1);
 });
 
-it('cancels both obsolete requests on window and report changes', async () => {
+it('cancels both requests on window changes and preserves the summary on report changes', async () => {
   const requests: { url: string; signal: AbortSignal }[] = [];
   mount(async (input, init) => {
     const url = String(input);
@@ -148,9 +148,13 @@ it('cancels both obsolete requests on window and report changes', async () => {
   expect(requests.slice(0, 2).every(({ signal }) => signal.aborted)).toBe(true);
   expect(requests.slice(2).every(({ url }) => url.includes('window=3d'))).toBe(true);
   fireEvent.change(screen.getByLabelText('Report'), { target: { value: 'another-report' } });
-  await waitFor(() => expect(requests).toHaveLength(6));
-  expect(requests.slice(2, 4).every(({ signal }) => signal.aborted)).toBe(true);
-  expect(requests[5]?.url).toContain('another-report');
+  await waitFor(() => expect(requests).toHaveLength(5));
+  expect(requests.find(({ url }) => url.includes('/summary?window=3d'))?.signal.aborted).toBe(
+    false,
+  );
+  expect(requests.filter(({ url }) => url.includes('/summary?'))).toHaveLength(2);
+  expect(requests[3]?.signal.aborted).toBe(true);
+  expect(requests[4]?.url).toContain('another-report');
 });
 
 it('keeps today’s system counters available on a keyboard-accessible tab', async () => {

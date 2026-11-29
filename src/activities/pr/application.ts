@@ -1,4 +1,8 @@
-import { type CommandContext, type EventJournal } from '@atolis-hq/eventing';
+import {
+  WrongExpectedSequenceError,
+  type CommandContext,
+  type EventJournal,
+} from '@atolis-hq/eventing';
 import {
   resourceStream,
   type ResourceService,
@@ -197,11 +201,20 @@ class JournalPullRequestService implements PullRequestService {
     event: ActivityFactEventData | readonly ActivityFactEventData[],
   ): Promise<void> {
     const events = Array.isArray(event) ? event : [event];
-    await this.journal.appendToStream(
-      stream,
-      (await this.journal.readStream(stream)).length,
-      events,
-    );
+    // The length is only a concurrency token: other processors (e.g. run publication) append to
+    // the same resource stream, so losing the read-to-append race re-reads instead of failing.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await this.journal.appendToStream(
+          stream,
+          (await this.journal.readStream(stream)).length,
+          events,
+        );
+        return;
+      } catch (error) {
+        if (!(error instanceof WrongExpectedSequenceError) || attempt >= 3) throw error;
+      }
+    }
   }
 
   // Decisions are appended to the Work item's PR-like resource stream, or the

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { resourceCapability, resourceKind } from '../../../src/resources/index.js';
 import { resId, workId } from '../../support/identities.js';
 
-import { correlationId } from '@atolis-hq/eventing';
+import { correlationId, eventId, type EventJournal } from '@atolis-hq/eventing';
 import { InMemoryEventJournal } from '@atolis-hq/eventing/memory';
 import {
   ActivityEventType,
@@ -222,6 +222,60 @@ describe('PullRequestService.factsFor', () => {
       'pr.checks-changed',
     ]);
     expect(events.every((event) => event.stream.id === resource)).toBe(true);
+  });
+
+  it('re-reads and appends when another processor wins the resource stream between read and append', async () => {
+    const inner = new InMemoryEventJournal(new FakeClock());
+    const { resources } = createTestResourceServices(inner);
+    const work = createWorkService(inner);
+    await work.create({ workItemId: workItem, objective: 'Merge PR' }, context('work'));
+    await resources.discover(
+      {
+        resourceId: resource,
+        kind: resourceKind('pull-request'),
+        externalKey: { adapter: 'github', key: 'o/r#1' },
+        capabilities: [resourceCapability('reviewable'), resourceCapability('revisioned')],
+      },
+      context('resource'),
+    );
+    await resources.correlate(resource, workItem, 'primary', context('correlation'));
+    let interleave = true;
+    const racing: EventJournal = {
+      readAll: (position, limit) => inner.readAll(position, limit),
+      latestGlobalPosition: inner.latestGlobalPosition.bind(inner),
+      waitForEventsAfter: inner.waitForEventsAfter.bind(inner),
+      changeSignal: inner.changeSignal,
+      readStream: (stream) => inner.readStream(stream),
+      appendToStream: async (stream, expectedSequence, events) => {
+        if (interleave && events[0]?.eventType === ActivityEventType.PrDiscovered) {
+          interleave = false;
+          // A concurrent writer (e.g. run publication) appends after our read, before our append.
+          await inner.appendToStream(stream, expectedSequence, [
+            { ...events[0], eventId: eventId('interleaved-writer') },
+          ]);
+        }
+        return inner.appendToStream(stream, expectedSequence, events);
+      },
+    };
+    const service = createPullRequestService(racing, work, resources);
+
+    await service.observe(
+      {
+        resourceId: resource,
+        workItemId: workItem,
+        state: 'open',
+        headRevision: 'head-a',
+        baseRevision: 'base-a',
+        checks: 'pending',
+      },
+      context('observe-a'),
+    );
+
+    const types = (await inner.readStream(resourceStream(resource))).map(
+      (event) => event.event.eventId,
+    );
+    expect(types).toContain('interleaved-writer');
+    expect(types.filter((id) => id.includes('observe-a')).length).toBeGreaterThan(0);
   });
 });
 

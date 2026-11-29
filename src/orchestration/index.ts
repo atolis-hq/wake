@@ -136,3 +136,7 @@ export { delegationRecoverySchema } from './contracts/delegation.js';
 export type { DelegationRecovery, DelegationReviewRefresh } from './contracts/delegation.js';
 
 export * from './domain/workflow-display-status.js';
+
+export * from './application/analytics-facts.js';
+
+export * from './application/delivery-facts-projection.js';

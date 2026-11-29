@@ -156,6 +156,7 @@ export interface CompositionRoot {
   readonly paths: WakePaths;
   readonly maintenance: UpdateMaintenanceLease;
   readonly journal: EventJournal;
+  readonly knownJournalPosition: () => number;
   readonly projections: ProjectionStore;
   readonly checkpoints: CheckpointStore;
   readonly processorState: ProcessorStateStore;
@@ -222,8 +223,14 @@ async function createApplicationServices(
   const maintenance = createUpdateMaintenanceLease(paths.wakeRoot);
   const clock = options.clock ?? new SystemClock();
   const ids = new UlidIdGenerator();
-  const { journal, projections, checkpoints, processorState, subscriptionRunSerialiser } =
-    composePersistence(paths, clock, options);
+  const {
+    journal,
+    projections,
+    checkpoints,
+    processorState,
+    subscriptionRunSerialiser,
+    knownJournalPosition,
+  } = composePersistence(paths, clock, options);
   const work = createWorkService(journal);
   const artifacts = createArtifactService(
     journal,
@@ -504,6 +511,7 @@ async function createApplicationServices(
     checkpoints,
     processorState,
     subscriptionRunSerialiser,
+    knownJournalPosition,
     work,
     artifacts,
     artifactContexts,
@@ -556,6 +564,7 @@ export async function createCompositionRoot(
     checkpoints,
     processorState,
     subscriptionRunSerialiser,
+    knownJournalPosition,
     work,
     artifacts,
     artifactContexts,
@@ -653,7 +662,9 @@ export async function createCompositionRoot(
   });
   providerInstances.resolve(runtime.providers);
   processorRuntime.register([activationSchedulerSubscriber.processor, ...runtime.processors]);
+  await journal.latestGlobalPosition();
   return {
+    knownJournalPosition,
     workflowNotices,
     workflowDiagnostics,
     config,
