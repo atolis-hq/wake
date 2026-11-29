@@ -29,6 +29,9 @@ import { resourceCorrelationProjection, resourceProjection } from '../resources/
 import { analyticsProjection, type AnalyticsProjectionView } from './analytics-projection.js';
 import { createMaintainedRunRepositoryLookup } from './run-repository-lookup.js';
 
+/** Events a needed model may trail the journal head and still be served as current. */
+export const maxServedLagEvents = 1_000;
+
 export function createAnalyticsReports(
   projections: ProjectionStore,
   now: () => string,
@@ -67,12 +70,36 @@ export function createAnalyticsReports(
     }
   }
 
-  async function metadata() {
+  /**
+   * A model's records are written before its checkpoint advances, so its checkpoint is the exact
+   * journal position its data is complete through. Freshness is therefore the lowest checkpoint
+   * among the models a query uses, and lag is the distance from the newest position seen.
+   */
+  async function freshness(id?: string) {
+    if (checkpoints === undefined) return undefined;
+    const [required, analytics] = await Promise.all([
+      Promise.all(
+        requiredModels(id).map((definition) =>
+          checkpoints.load(projectionConsumer<unknown>(definition)),
+        ),
+      ),
+      checkpoints.load(projectionConsumer<unknown>(analyticsProjection)),
+    ]);
+    const position = Math.min(...required, analytics);
+    const head = Math.max(knownPosition(), analytics, ...required);
+    return { position, head, lag: head - position };
+  }
+
+  async function metadata(id?: string) {
     const sampled = await projections.read<AnalyticsProjectionView>(
       analyticsProjection.name,
       'global',
     );
-    return { asOf: sampled?.value.asOf ?? now(), position: sampled?.lastGlobalPosition ?? 0 };
+    const known = await freshness(id);
+    return {
+      asOf: sampled?.value.asOf ?? now(),
+      position: known?.position ?? sampled?.lastGlobalPosition ?? 0,
+    };
   }
 
   async function readRuns() {
@@ -95,18 +122,16 @@ export function createAnalyticsReports(
 
   return {
     /**
-     * A model is unusable only while it has no checkpoint (never built, or cleared for rebuild).
-     * One that merely trails the journal is served as-is; `meta.position` reports its freshness,
-     * so routine appends never turn Analytics into an error between background passes.
+     * Routine appends leave models a few events behind between background passes; those are
+     * served with `meta.position` reporting how far each is complete. A model that is missing,
+     * being rebuilt or backfilling is far behind the head (rebuilds checkpoint every batch, so
+     * "has a checkpoint" does not mean complete) and is refused instead of showing partial counts.
      */
     async ready(id?: string) {
-      if (checkpoints === undefined || knownPosition() === 0) return true;
-      const positions = await Promise.all(
-        [...requiredModels(id), analyticsProjection].map((definition) =>
-          checkpoints.load(projectionConsumer<unknown>(definition)),
-        ),
-      );
-      return Math.min(...positions) > 0;
+      const known = await freshness(id);
+      if (known === undefined || known.head === 0) return true;
+      // No checkpoint means never built or just cleared; small homes would otherwise look "close".
+      return known.position > 0 && known.lag <= maxServedLagEvents;
     },
     catalogue: () => definitions.map(({ id, title }) => ({ id, title })),
     async report(id: string, windowId: ReportWindowId, signal?: AbortSignal) {
@@ -142,7 +167,7 @@ export function createAnalyticsReports(
               return result.breakdown;
           }
         })(),
-        meta: await metadata(),
+        meta: await metadata(id),
       };
     },
     async summary(windowId: ReportWindowId, signal?: AbortSignal) {

@@ -18,11 +18,16 @@ All routes require the same operator authentication as other API reads.
 Responses include `meta.asOf` and `meta.position` from maintained projection
 facts. These describe the last observed background position, not a request-time
 journal head check. Newly appended events appear after background maintenance.
-A required model that is merely behind the journal head (routine appends between background
-passes) is served as it stands; compare `meta.position` with the journal head to judge
-freshness. Only a model that has no checkpoint (never built, or cleared for a rebuild) makes
-queries return HTTP 503 `analytics-not-ready` with `retryable: true`. This is scoped to the
-models the selected query needs, so a rebuild of completion facts leaves run reports usable.
+A model's checkpoint is the journal position its records are complete through, and
+`meta.position` is the lowest such position among the models the query uses (so it is
+never ahead of the data). A model that trails the newest known position by up to 1,000
+events (routine appends between background passes) is served as it stands. A model that
+has no checkpoint, or trails by more than that (a backfill or rebuild, which checkpoint
+after every 100-event batch), makes queries return HTTP 503 `analytics-not-ready` with
+`retryable: true` instead of partial counts. This is scoped to the models the selected
+query needs, so a rebuild of completion facts leaves run reports usable. On a home with
+fewer than 1,000 events a partly built model can be served; its `meta.position` then shows
+how far it is complete.
 After upgrading, the work-creation, workflow-completion and delivery fact models start empty;
 summary, throughput and delivery-activity return 503 until background maintenance has
 backfilled them (a long-running host does this; a standalone `wake ui` depends on one).

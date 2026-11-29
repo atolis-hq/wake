@@ -121,6 +121,16 @@ it('serves persisted models through production composition, never reads the jour
     expect(await report('work-item-throughput')).toMatchObject({ status: 503 });
     expect(await report('run-outcomes-over-time')).toMatchObject({ status: 200 });
     forbidReads = false;
+    // Mid-rebuild a model has a non-zero checkpoint after each batch. It must not look current:
+    // the response reports the model's own position, which is behind the journal head.
+    await root.checkpoints.save(projectionConsumer(workflowCompletionFactProjection), 10);
+    forbidReads = true;
+    const partial = (await report('work-item-throughput')) as {
+      body: { meta?: { position: number } };
+    };
+    expect(partial.body.meta?.position ?? 0).toBe(10);
+    forbidReads = false;
+    await root.checkpoints.reset(projectionConsumer(workflowCompletionFactProjection));
     await root.projectionSubscriptions.catchUp(workflowCompletionFactProjection);
     // Restore a new filesystem store/cache; do not catch up on restart.
     root = await createCompositionRoot(home, { decorateJournal });
