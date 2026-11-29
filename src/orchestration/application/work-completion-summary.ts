@@ -25,6 +25,10 @@ export async function queryWorkCompletionSummary(
   shared?: CompletionFacts,
 ) {
   const facts = shared ?? (await readCompletionFacts(journal, query));
+  return workCompletionSummaryFromFacts(facts, query);
+}
+
+export async function workCompletionSummaryFromFacts(facts: CompletionFacts, query: ReportQuery) {
   const from = Date.parse(query.window.from),
     to = Date.parse(query.window.to);
   let workItemsDone = 0,
@@ -93,7 +97,10 @@ export function createWorkThroughputReport(journal: EventJournal): ReportDefinit
 }
 
 export async function queryWorkThroughput(journal: EventJournal, query: ReportQuery) {
-  const facts = await readCompletionFacts(journal, query);
+  return workThroughputFromFacts(await readCompletionFacts(journal, query), query);
+}
+
+export async function workThroughputFromFacts(facts: CompletionFacts, query: ReportQuery) {
   const from = Date.parse(query.window.from),
     to = Date.parse(query.window.to);
   const first = Math.floor(from / query.window.bucketMs) * query.window.bucketMs;

@@ -1,8 +1,15 @@
-import { scanJournal, yieldScan, type EventJournal } from '@atolis-hq/eventing';
+import {
+  scanJournal,
+  yieldScan,
+  type EventJournal,
+  type ProjectionStore,
+} from '@atolis-hq/eventing';
 import type { RunRepositoryLookup } from '../execution/index.js';
 import {
   OrchestrationEventType,
+  orchestrationProjection,
   selectWorkflowOrchestrationEvent,
+  type WorkflowInstanceProjectionValue,
 } from '../orchestration/index.js';
 import {
   BuiltInResourceKind,
@@ -44,6 +51,39 @@ export function createRunRepositoryLookup(
       if (processed++ % 100 === 0) await yieldScan(query.signal);
       identities.set(work, candidateIdentity(candidates, resolveIdentity));
     }
+    return (run) => {
+      const work = workByWorkflow.get(run.workflowInstanceId);
+      return work === undefined ? undefined : identities.get(work);
+    };
+  };
+}
+
+export function createMaintainedRunRepositoryLookup(
+  store: ProjectionStore,
+  resolveIdentity?: ResourceRepositoryIdentityResolver,
+): RunRepositoryLookup {
+  return async (query) => {
+    const [workflows, resources, correlations] = await Promise.all([
+      store.list<WorkflowInstanceProjectionValue>(orchestrationProjection.name),
+      store.list<ResourceView | null>(resourceProjection.name),
+      store.list<readonly ResourceCorrelationView[]>(resourceCorrelationProjection.name),
+    ]);
+    const workByWorkflow = new Map(
+      workflows.flatMap(({ key, value }) =>
+        value === null ? [] : [[key, value.workItemId] as const],
+      ),
+    );
+    const byWork = await groupCandidates(
+      new Map(resources.map(({ key, value }) => [key, value])),
+      new Map(correlations.map(({ key, value }) => [key, value])),
+      query.signal,
+    );
+    const identities = new Map(
+      [...byWork].map(([work, candidates]) => [
+        work,
+        candidateIdentity(candidates, resolveIdentity),
+      ]),
+    );
     return (run) => {
       const work = workByWorkflow.get(run.workflowInstanceId);
       return work === undefined ? undefined : identities.get(work);

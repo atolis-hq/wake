@@ -6,13 +6,19 @@ import { ReportWindowId, reportWindow } from '../../../src/kernel/index.js';
 import {
   DeliveryActivityMeasure,
   OrchestrationEventType,
-  queryDeliveryActivity,
-  queryWorkCompletionSummary,
-  queryWorkThroughput,
+  deliveryActivityFromFacts,
+  queryDeliveryActivity as journalDeliveryActivity,
+  queryWorkCompletionSummary as journalWorkCompletionSummary,
+  queryWorkThroughput as journalWorkThroughput,
+  readMaintainedCompletionFacts,
+  readMaintainedDeliveryFacts,
+  workCompletionSummaryFromFacts,
+  workThroughputFromFacts,
   workflowInstanceId,
   workflowInstanceStream,
 } from '../../../src/orchestration/index.js';
 import { WorkEventType, workItemStream } from '../../../src/work/index.js';
+import { projectAnalyticsFacts } from '../../support/analytics-facts.js';
 import { eventEnvelope } from '../../support/event-envelope.js';
 import { workId } from '../../support/identities.js';
 
@@ -249,4 +255,92 @@ it('counts a maintenance producer activation once, from its own recorded provena
   const report = await queryDeliveryActivity(journal, day);
   expect(report.totals[DeliveryActivityMeasure.CorrectiveActivations]).toBe(1);
   expect(report.totals[DeliveryActivityMeasure.RootDeliveries]).toBe(1);
+});
+
+async function queryWorkCompletionSummary(
+  ...args: Parameters<typeof journalWorkCompletionSummary>
+) {
+  const [journal, query] = args;
+  const original = await journalWorkCompletionSummary(...args);
+  const store = await projectAnalyticsFacts(journal);
+  const maintained = await workCompletionSummaryFromFacts(
+    await readMaintainedCompletionFacts(store),
+    query,
+  );
+  expect(maintained).toEqual(original);
+  return maintained;
+}
+
+async function queryWorkThroughput(...args: Parameters<typeof journalWorkThroughput>) {
+  const [journal, query] = args;
+  const original = await journalWorkThroughput(...args);
+  const store = await projectAnalyticsFacts(journal);
+  const maintained = await workThroughputFromFacts(
+    await readMaintainedCompletionFacts(store),
+    query,
+  );
+  expect(maintained).toEqual(original);
+  return maintained;
+}
+
+async function queryDeliveryActivity(...args: Parameters<typeof journalDeliveryActivity>) {
+  const [journal, query] = args;
+  const original = await journalDeliveryActivity(...args);
+  const store = await projectAnalyticsFacts(journal);
+  const maintained = await deliveryActivityFromFacts(
+    await readMaintainedCompletionFacts(store),
+    await readMaintainedDeliveryFacts(store),
+    query,
+  );
+  expect(maintained).toEqual(original);
+  return maintained;
+}
+
+it('deduplicates result selections across streams in journal order rather than timestamp order', async () => {
+  const { journal } = await scenario();
+  const stream = workflowInstanceStream(workflowInstanceId('another-parent'));
+  await append(
+    journal,
+    stream,
+    at(
+      eventEnvelope(
+        OrchestrationEventType.DelegationResultSelected,
+        { cohortId: 'cohort-1', childWorkItemId: workId('child'), outputs: [] },
+        stream,
+      ).event,
+      '2026-07-01T00:00:00.000Z',
+    ),
+  );
+  const report = await queryDeliveryActivity(journal, {
+    window: reportWindow(ReportWindowId.Day, now),
+  });
+  expect(report.totals[DeliveryActivityMeasure.AcceptedChildResults]).toBe(1);
+});
+
+it('retains the earliest preparation or execution start from maintained run views', async () => {
+  const { journal } = await scenario();
+  await run(journal, 'prepared', 'fixer:activity:1', 'fixer-instance', '2026-08-01T10:00:00.000Z');
+  const stream = runStream(runId('prepared'));
+  await append(
+    journal,
+    stream,
+    eventEnvelope(
+      ExecutionEventType.RunStarted,
+      {
+        activationId: 'fixer:activity:1',
+        activity: 'agent',
+        workflowInstanceId: 'fixer-instance',
+        orchestrationGroupId: 'group-1',
+        attempt: 1,
+        startedAt: '2026-08-01T09:00:00.000Z',
+      },
+      stream,
+    ).event,
+  );
+  const report = await queryDeliveryActivity(journal, day);
+  expect(
+    report.buckets.find(({ from }) => from === '2026-08-01T09:00:00.000Z')?.values[
+      DeliveryActivityMeasure.CorrectiveActivations
+    ],
+  ).toBe(1);
 });

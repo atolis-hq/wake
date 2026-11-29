@@ -4,12 +4,16 @@ import { ReportWindowId, reportWindow } from '../../../src/kernel/index.js';
 import {
   OrchestrationEventType,
   WorkReportMeasure,
-  queryWorkCompletionSummary,
-  queryWorkThroughput,
+  queryWorkCompletionSummary as journalWorkCompletionSummary,
+  queryWorkThroughput as journalWorkThroughput,
+  readMaintainedCompletionFacts,
+  workCompletionSummaryFromFacts,
+  workThroughputFromFacts,
   workflowInstanceId,
   workflowInstanceStream,
 } from '../../../src/orchestration/index.js';
 import { WorkEventType, workItemStream } from '../../../src/work/index.js';
+import { projectAnalyticsFacts } from '../../support/analytics-facts.js';
 import { eventEnvelope } from '../../support/event-envelope.js';
 import { workId } from '../../support/identities.js';
 
@@ -219,3 +223,29 @@ it('merges large duration batches in newest-first order', async () => {
     Array.from({ length: 2050 }, (_, index) => String(index)),
   );
 });
+
+async function queryWorkCompletionSummary(
+  ...args: Parameters<typeof journalWorkCompletionSummary>
+) {
+  const [journal, query] = args;
+  const original = await journalWorkCompletionSummary(...args);
+  const store = await projectAnalyticsFacts(journal);
+  const maintained = await workCompletionSummaryFromFacts(
+    await readMaintainedCompletionFacts(store),
+    query,
+  );
+  expect(maintained).toEqual(original);
+  return maintained;
+}
+
+async function queryWorkThroughput(...args: Parameters<typeof journalWorkThroughput>) {
+  const [journal, query] = args;
+  const original = await journalWorkThroughput(...args);
+  const store = await projectAnalyticsFacts(journal);
+  const maintained = await workThroughputFromFacts(
+    await readMaintainedCompletionFacts(store),
+    query,
+  );
+  expect(maintained).toEqual(original);
+  return maintained;
+}

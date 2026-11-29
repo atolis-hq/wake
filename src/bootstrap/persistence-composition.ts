@@ -32,6 +32,8 @@ export interface PersistenceCompositionOptions {
 }
 
 export interface PersistenceComposition {
+  /** Last head observed by startup/background reads or a successful local append; never probes storage. */
+  readonly knownJournalPosition: () => number;
   readonly journal: EventJournal;
   readonly projections: ProjectionStore;
   readonly checkpoints: CheckpointStore;
@@ -43,13 +45,18 @@ function identity<T>(value: T): T {
   return value;
 }
 
-function serializeJournalAppends(journal: EventJournal): EventJournal {
+function serializeJournalAppends(
+  journal: EventJournal,
+  observePosition: (position: number) => void,
+): EventJournal {
   let appendTail: Promise<void> = Promise.resolve();
   return {
     appendToStream(stream, expectedSequence, events) {
-      const appended = appendTail.then(() =>
-        journal.appendToStream(stream, expectedSequence, events),
-      );
+      const appended = appendTail.then(async () => {
+        const result = await journal.appendToStream(stream, expectedSequence, events);
+        observePosition(result.at(-1)?.globalPosition ?? 0);
+        return result;
+      });
       appendTail = appended.then(
         () => undefined,
         () => undefined,
@@ -61,7 +68,11 @@ function serializeJournalAppends(journal: EventJournal): EventJournal {
       ? {}
       : { scanAll: (signal?: AbortSignal) => journal.scanAll!(signal) }),
     readAll: (afterGlobalPosition, limit) => journal.readAll(afterGlobalPosition, limit),
-    latestGlobalPosition: () => journal.latestGlobalPosition(),
+    latestGlobalPosition: async () => {
+      const position = await journal.latestGlobalPosition();
+      observePosition(position);
+      return position;
+    },
     waitForEventsAfter: (afterGlobalPosition, signal, fallbackMs) =>
       journal.waitForEventsAfter(afterGlobalPosition, signal, fallbackMs),
     changeSignal: journal.changeSignal,
@@ -98,6 +109,7 @@ export function composePersistence(
 ): PersistenceComposition {
   const subscriptionRunSerialiser =
     options.subscriptionRunSerialiser ?? createFileProcessorRunSerialiser(paths.dataRoot);
+  let observedPosition = 0;
   const journal = serializeJournalAppends(
     (options.decorateJournal ?? identity)(
       options.journal ??
@@ -105,10 +117,14 @@ export function composePersistence(
           readOnly: options.readOnlyJournal ?? false,
         }),
     ),
+    (position) => {
+      observedPosition = Math.max(observedPosition, position);
+    },
   );
   const viewSnapshots = viewSnapshotStore(paths, options);
   if (viewSnapshots !== undefined) registerViewSnapshotStore(journal, viewSnapshots);
   return {
+    knownJournalPosition: () => observedPosition,
     journal,
     projections: (options.decorateProjections ?? identity)(
       options.projections ?? new FileProjectionStore(paths.dataRoot),

@@ -163,6 +163,7 @@ export interface ApiApplications {
   };
   readonly observability: {
     readonly reports?: {
+      ready?(id?: string): Promise<boolean>;
       catalogue(): readonly ReportDescriptor[];
       report(
         id: string,

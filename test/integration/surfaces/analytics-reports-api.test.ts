@@ -2,7 +2,6 @@ import type { EventJournal } from '@atolis-hq/eventing';
 import { FileEventJournal } from '@atolis-hq/eventing-filesystem';
 import { InMemoryEventJournal, InMemoryProjectionStore } from '@atolis-hq/eventing/memory';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -13,6 +12,7 @@ import { createApiDispatcher, createSurfaceHttpServer } from '../../../src/surfa
 import { WorkEventType, workItemStream } from '../../../src/work/index.js';
 import { eventEnvelope } from '../../support/event-envelope.js';
 import { workId } from '../../support/identities.js';
+import { maintainAnalytics } from '../../support/maintain-analytics.js';
 
 const now = '2026-08-01T12:30:00.000Z';
 
@@ -22,7 +22,7 @@ function fixture(journal: EventJournal = new InMemoryEventJournal({ now: () => n
     projections: new InMemoryProjectionStore(),
   } as unknown as CompositionRoot;
   const dispatcher = createApiDispatcher(createSurfaceApiApplications(root, () => now));
-  return { journal, dispatcher };
+  return { journal, dispatcher, projections: root.projections };
 }
 
 it('composes the registered report and independent summary, validates identifiers and preserves metrics', async () => {
@@ -96,7 +96,7 @@ it('composes the registered report and independent summary, validates identifier
   });
 });
 
-it('serves another HTTP request during a cold filesystem scan and stops when the client disconnects', async () => {
+it('serves cold filesystem requests without scanning historical journal data', async () => {
   const home = await mkdtemp(join(tmpdir(), 'wake-analytics-http-'));
   const clock = { now: () => new Date(now) };
   const writer = new FileEventJournal(home, clock);
@@ -117,19 +117,13 @@ it('serves another HTTP request during a cold filesystem scan and stops when the
   );
   const reader = new FileEventJournal(home, clock);
   const { dispatcher } = fixture(reader);
-  const original = reader.scanAll.bind(reader);
-  let seen = 0,
-    finished = false;
-  const scans = vi.spyOn(reader, 'scanAll').mockImplementation(async function* (signal) {
-    try {
-      for await (const event of original(signal)) {
-        seen++;
-        yield event;
-      }
-    } finally {
-      finished = true;
-    }
+  const scans = vi.spyOn(reader, 'scanAll').mockImplementation(() => {
+    throw new Error('Request scanned journal');
   });
+  const reads = vi.spyOn(reader, 'readAll').mockRejectedValue(new Error('Request read journal'));
+  const heads = vi
+    .spyOn(reader, 'latestGlobalPosition')
+    .mockRejectedValue(new Error('Request probed head'));
   const app = createSurfaceHttpServer({
     dispatcher,
     credentials: {
@@ -140,25 +134,15 @@ it('serves another HTTP request during a cold filesystem scan and stops when the
     auth: { disabled: true, redeemGrant: async () => false },
   });
   const address = await app.listen({ host: '127.0.0.1', port: 0 });
-  const analytics = request(
-    `${address}/api/v1/observability/reports?window=1d&report=run-outcomes-over-time`,
-  );
-  analytics.on('error', () => {});
-  analytics.end();
   try {
-    await vi.waitFor(() => expect(seen).toBeGreaterThan(0));
-    const response = await fetch(`${address}/api/v1/status`);
+    const response = await fetch(
+      address + '/api/v1/observability/reports?window=1d&report=run-outcomes-over-time',
+    );
     expect(response.status).toBe(200);
-    expect(seen).toBeLessThan(20_000);
-    expect(finished).toBe(false);
-    analytics.destroy();
-    await vi.waitFor(() => expect(finished).toBe(true));
-    const stopped = seen;
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(seen).toBe(stopped);
-    expect(scans.mock.calls[0]?.[0]?.aborted).toBe(true);
+    expect(scans).not.toHaveBeenCalled();
+    expect(reads).not.toHaveBeenCalled();
+    expect(heads).not.toHaveBeenCalled();
   } finally {
-    analytics.destroy();
     await app.close();
     await rm(home, { recursive: true, force: true });
   }
@@ -263,7 +247,7 @@ it('serves the registered duration report with unavailable empty statistics', as
 });
 
 it('preserves breakdown metrics and sample counts through the report API', async () => {
-  const { journal, dispatcher } = fixture();
+  const { journal, dispatcher, projections } = fixture();
   const stream = runStream(runId('api-samples'));
   await journal.appendToStream(stream, 0, [
     eventEnvelope(
@@ -289,6 +273,7 @@ it('preserves breakdown metrics and sample counts through the report API', async
       stream,
     ).event,
   ]);
+  await maintainAnalytics(journal, projections);
   expect(
     await dispatcher.dispatch(
       'GET',

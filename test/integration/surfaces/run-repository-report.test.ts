@@ -18,6 +18,7 @@ import {
 } from '../../../src/resources/index.js';
 import { eventEnvelope } from '../../support/event-envelope.js';
 import { resId, workId } from '../../support/identities.js';
+import { maintainAnalytics } from '../../support/maintain-analytics.js';
 
 const now = '2026-08-01T12:30:00.000Z';
 it('correlates production-shaped GitHub issue and PR facts, selecting one repository per run', async () => {
@@ -92,7 +93,11 @@ it('correlates production-shaped GitHub issue and PR facts, selecting one reposi
       ).event,
     ]);
   }
-  const reports = createAnalyticsReports(journal, () => now, resolveResourceRepositoryIdentity);
+  const reports = createAnalyticsReports(
+    await maintainAnalytics(journal),
+    () => now,
+    resolveResourceRepositoryIdentity,
+  );
   const result = await reports.report('run-breakdowns-by-dimension', ReportWindowId.Day);
   const report = result.data as BreakdownReport;
   expect(report.total).toBe((await reports.summary(ReportWindowId.Day)).data.runs);

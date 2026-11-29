@@ -20,7 +20,10 @@ import { conversationProjection } from '../conversations/index.js';
 import { executionProjection, runsByWorkflowInstanceProjection } from '../execution/index.js';
 import { deliveryProjectionDefinitions, type DeliveryIntentView } from '../integrations/index.js';
 import {
+  deliveryFactsProjection,
   orchestrationProjection,
+  workCreationFactProjection,
+  workflowCompletionFactProjection,
   workflowDefinitionsProjection,
   workflowsByWorkItemProjection,
 } from '../orchestration/index.js';
@@ -54,6 +57,9 @@ export const runtimeProjectionDefinitions = [
   runsByWorkflowInstanceProjection,
   boardProjection,
   analyticsProjection,
+  workCreationFactProjection,
+  workflowCompletionFactProjection,
+  deliveryFactsProjection,
 ];
 
 export interface RuntimeProjectionSubscriptions {

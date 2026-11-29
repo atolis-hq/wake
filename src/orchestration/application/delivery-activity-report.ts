@@ -49,14 +49,14 @@ export function createDeliveryActivityReport(journal: EventJournal): ReportDefin
  *   a reservation assignment that `replaces` an original, or a recorded maintenance producer.
  *   QA activations and stage names are never inferred as correction.
  */
-interface DeliveryFacts {
+export interface DeliveryFacts {
   readonly resultTimes: Map<string, number>;
   readonly correctiveInstances: Set<string>;
   readonly correctiveActivations: Set<string>;
   readonly runs: { activationId: string; workflowInstanceId: string; startedAt: number }[];
 }
 
-function acceptDeliveryFact(facts: DeliveryFacts, event: EventEnvelope): void {
+export function acceptDeliveryFact(facts: DeliveryFacts, event: EventEnvelope): void {
   const run = selectRunExecutionEvent(event);
   if (run !== null) {
     if (
@@ -120,6 +120,14 @@ export async function queryDeliveryActivity(
     runs: [],
   };
   for await (const event of scanJournal(journal, query.signal)) acceptDeliveryFact(facts, event);
+  return deliveryActivityFromFacts(roots, facts, query);
+}
+
+export async function deliveryActivityFromFacts(
+  roots: CompletionFacts,
+  facts: DeliveryFacts,
+  query: ReportQuery,
+) {
   const firstStart = correctiveStarts(facts);
   const resultTimes = facts.resultTimes;
 

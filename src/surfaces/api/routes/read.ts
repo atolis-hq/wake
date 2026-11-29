@@ -10,6 +10,7 @@ import {
   invalidQuery,
   noQuery,
   ok,
+  problem,
   unavailable,
 } from './responses.js';
 
@@ -271,15 +272,44 @@ async function readReports(
   const raw = url.searchParams.get('window');
   const window = Object.values(ReportWindowId).find((id) => id === raw);
   if (window === undefined) return invalidQuery('window must be 1d, 3d, 5d or 7d', 'window');
-  if (summary) return ok(await reports.summary(window, signal));
+  if (summary) return readyReport(reports, () => reports.summary(window, signal));
   const report = url.searchParams.get('report');
-  if (report === null || !reports.catalogue().some(({ id }) => id === report))
+  if (!registeredReport(reports, report))
     return invalidQuery('Unknown report identifier', 'report');
-  return ok(await reports.report(report, window, signal));
+  return readyReport(reports, () => reports.report(report, window, signal), report);
 }
 
 async function readTriggers(applications: ApiApplications): Promise<ApiHttpResponse> {
   return applications.triggers === undefined
     ? unavailable('triggers')
     : ok(await applications.triggers.list());
+}
+
+async function reportsReady(
+  reports: NonNullable<ApiApplications['observability']['reports']>,
+  id?: string,
+) {
+  return reports.ready === undefined || (await reports.ready(id));
+}
+
+function registeredReport(
+  reports: NonNullable<ApiApplications['observability']['reports']>,
+  report: string | null,
+): report is string {
+  return report !== null && reports.catalogue().some(({ id }) => id === report);
+}
+
+async function readyReport(
+  reports: NonNullable<ApiApplications['observability']['reports']>,
+  read: () => Promise<unknown>,
+  id?: string,
+): Promise<ApiHttpResponse> {
+  if (!(await reportsReady(reports, id)))
+    return problem(
+      503,
+      'Analytics unavailable',
+      'Analytics read models are catching up. Retry shortly.',
+      { code: 'analytics-not-ready', retryable: true },
+    );
+  return ok(await read());
 }

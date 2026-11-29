@@ -99,7 +99,7 @@ function Reports() {
   });
   const reportId = selected ?? catalogue.data?.data[0]?.id;
   const summary = useQuery({
-    queryKey: ['observability', 'summary', window, reportId],
+    queryKey: ['observability', 'summary', window],
     queryFn: ({ signal }) => client.observability.summary(window, signal),
     enabled: reportId !== undefined,
   });

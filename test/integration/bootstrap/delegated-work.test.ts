@@ -53,6 +53,7 @@ import { toWorkItemKey } from '../../../src/surfaces/index.js';
 import { SequentialIds } from '../../e2e/support/world.js';
 import { FaultInjectingJournal } from '../../support/fault-injecting-journal.js';
 import { resId, workId } from '../../support/identities.js';
+import { maintainAnalytics } from '../../support/maintain-analytics.js';
 import { ScriptedDelegationRunner } from '../../support/scripted-delegation-runner.js';
 
 const homes: string[] = [];
@@ -284,7 +285,10 @@ it('production composition rejects unrelated accepted and draft context, accepts
   // DC-25 through the production report registry: the nested child and grandchild completions
   // are accepted child results, never delivered roots, and a fresh registry reads the same.
   const reportAt = async () => {
-    const reports = createAnalyticsReports(f.journal, () => '2026-10-19T00:00:00.000Z');
+    const reports = createAnalyticsReports(
+      await maintainAnalytics(f.journal),
+      () => '2026-10-19T00:00:00.000Z',
+    );
     return ((await reports.report('delivery-activity', '1d')).data as TimeSeriesReport).totals;
   };
   const counted = await reportAt();
