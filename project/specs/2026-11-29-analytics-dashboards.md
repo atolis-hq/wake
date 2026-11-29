@@ -2,6 +2,10 @@
 
 Date: 2026-11-29. Status: proposed build specification; not implemented.
 
+The [metric review packet](2026-11-29-analytics-metric-review.md) records the
+contract audit and proposed corrections for closure ordering and Integrated
+outcomes. These draft corrections await the #1117 human review gate.
+
 ## 1. Outcome and release boundary
 
 Help an operator answer, in order: Is work getting completed? Is execution
@@ -123,7 +127,10 @@ This is a requirement for every metric, table, tooltip and exported chart table:
    semantics. A run's **reported tokens** are the sum of present valid counters,
    provided at least one exists; expose counter-level coverage and partial
    reporting. This is a known subtotal, not a claim that absent categories are
-   zero. Compute per-category means with their own contributing counts. A run
+   zero. Coverage refers to retained normalized counters, not original provider
+   field presence: some runner adapters already normalize absent fields to
+   recorded zeros. Query code cannot recover discarded telemetry. Compute
+   per-category means with their own contributing counts. A run
    with at least one valid counter contributes to the reported-token subtotal;
    report invalid counters separately. If no counter is valid, classify the
    run's subtotal as invalid when any counter is invalid, otherwise missing.
@@ -153,11 +160,15 @@ significance. Show raw rate numerator/denominator in tooltips.
   lifetime for duration metrics, not for the delivery count itself.
 - A qualifying conclusion is `InstanceCompleted` with `concludesWork: true`,
   on a primary workflow associated with a non-delegated root. A prior root
-  cancellation/deletion/closure prevents a later event from retroactively
-  delivering that withdrawn root. Use journal position for event ordering and
-  timestamp for chart membership; flag inconsistent timestamp ordering.
-- Old events with no conclusion flag are **unverified**, not evidence of failed
-  or unfinished work. A closed root with no qualifying conclusion exits scope
+  cancellation or deletion prevents delivery. A prior closure does not: Wake's
+  delivered-merge path legitimately closes Work before recording its configured
+  conclusion. The explicit conclusion is delivery proof; closure alone is not.
+  Use journal position for event ordering and timestamp for chart membership;
+  flag inconsistent timestamp ordering. Do not parse opaque causation IDs to
+  invent a link between close and conclusion.
+- A completion with no conclusion flag has **no recorded work-concluding
+  completion**; it is not necessarily legacy or a failure. Current non-concluding
+  routes also omit the flag. A closed root with no qualifying conclusion exits scope
   as **Closed, completion unverified**, separate from delivered and cancelled.
   Do not use today's workflow configuration, free-text close reason or sticky
   `blockReason` to reconstruct historical success. D2 retains the existing
@@ -176,14 +187,19 @@ significance. Show raw rate numerator/denominator in tooltips.
 - Use the following mutually exclusive outcome categories, in this priority:
   **Execution failed** (`RunStatus.Failed`); **Active** (starting/started);
   **Cancelled**; **Ambiguous**; then, for succeeded transports, activity outcome
-  **Done**, **Activity failed**, **Rejected**, **Blocked**, **Waiting**; finally
+  **Done**, **Integrated**, **Activity failed**, **Rejected**, **Blocked**, **Waiting**; finally
   **Other/unknown**. Read typed `run.outcome`, which also exists for deterministic
   work; do not derive outcomes solely from agent telemetry.
-- **Evaluated runs** are Done + Execution failed + Activity failed + Rejected +
-  Blocked + Waiting. **Failure rate** = (Execution failed + Activity failed) /
+- **Evaluated runs** are Done + Integrated + Execution failed + Activity failed +
+  Rejected + Blocked + Waiting. **Failure rate** = (Execution failed + Activity failed) /
   evaluated runs. **Done rate** = Done / evaluated runs. These are separate
   signals, not complements. Waiting/rejection/blocking are not automatically
   operational failures. Show excluded active/cancelled/ambiguous/unknown counts.
+- **Success rate** = (Done + Integrated) / evaluated runs. Keep the Done count
+  and strict Done rate available; Integrated is a distinct successful activity
+  result, not another delivered root. All panels use this one explicit outcome
+  allowlist; retain raw outcome kind and keep unknown/custom kinds in Other
+  until an explicit mapping is added. Do not reuse the legacy failure mapping.
 - **Rejection rate** = Rejected / succeeded-transport runs with a recognized
   activity outcome, at a fixed workflow/stage/activity context. A correct review
   rejection may be desirable; do not label this a model quality score.
@@ -238,6 +254,15 @@ rule. If coverage is absent, show No data and keep the other delivery metrics.
   completion, cancellation or deletion of a still-outstanding root. Exiting an
   already delivered/withdrawn root does not subtract again. Root creation,
   conclusion and exit ordering is deterministic by journal position.
+  Resolve each root's disposition from facts available before the query's `to`
+  before constructing buckets: a closure followed by a qualifying explicit
+  conclusion is one delivery at conclusion time, not an unverified exit followed
+  by intake. Ignore that closure as a scope exit throughout this retrospective
+  series. If closure preceded `from` but conclusion is in the window, the root
+  contributes to opening outstanding in this reporting cohort. This preserves
+  the gap identity without inventing arrivals or dropping verified deliveries.
+  Newly recorded proof can revise earlier buckets/opening balances; this chart
+  is not a historical snapshot of operational Open state.
 - **Cohort/source:** All root lifecycles, including pre-window creation and
   conclusion facts to calculate `B`; use A1/A2 in section 8. Apply delivery
   workflow attribution consistently to the opening balance, intake and exits.
@@ -324,6 +349,11 @@ rule. If coverage is absent, show No data and keep the other delivery metrics.
   capability and Run facts. Root/workflow filtering joins through recorded
   workflow/work ancestry. Reuse the existing provenance definition; expose a
   typed query adapter if needed, rather than reclassifying stage names.
+  The current public reader merges global facts and drops row ownership; add a
+  typed owned-fact reader preserving root workflow identity and earliest
+  selection positions. Filter D4 by the root's delivery workflow, not an inferred
+  executing workflow or a parsed opaque cohort/child key. Nested reservation
+  stream ownership alone does not identify the actual executing parent.
 - **Visualization:** Three aligned small count series, with independent totals
   and units. Do not stack or sum them as completed work. State **Recorded
   corrective activity**, not total rework, first-pass failure or human help.
@@ -363,15 +393,16 @@ automatically unhealthy.
 ### W1. Outcomes and reliability trend
 
 - **Metrics:** All runs started in period, outcome counts, evaluated count,
-  failure rate, Done rate and rejection rate using section 3.3. Retain blocked,
+  failure rate, Success rate, strict Done rate and rejection rate using section
+  3.3. Retain blocked,
   waiting, active, cancellation, ambiguous and unknown counts independently.
   An execution that succeeded in transport but returned Failed is an activity
   failure; distinguish it from a runner/execution failure in breakdowns.
 - **Source:** Existing Run views joined to execution workflow; activity outcomes
   are in `RunView.outcome`, including non-agent executions.
 - **Visualization:** Stacked outcome-count columns and a separate failure-rate
-  line below with the same time axis. Done/rejection rates are available through
-  the rate selector, default Failure. Rate tooltips show numerator, denominator
+  line below with the same time axis. Success/Done/rejection rates are available
+  through the rate selector, default Failure. Rate tooltips show numerator, denominator
   and excluded count. Legend/table gives every outcome even if minor categories
   are visually grouped as Other. Selecting a workflow scopes both charts.
 - **Interpretation:** Recent start cohorts can be unresolved; show evaluated /
@@ -472,7 +503,7 @@ not generally reconcile to D3, which uses a completed-root lifetime cohort.
   choices. A comparison needs at least two recorded models; one model is useful
   descriptive data and is labelled as such.
 - **Rows/metrics:** Group by recorded CLI + model, optionally runner/effort
-  detail. Show runs, evaluated runs, Done/failure/rejection rates, duration
+  detail. Show runs, evaluated runs, Success/Done/failure/rejection rates, duration
   median/mean/p90, reported tokens and reported USD totals/means with their own
   denominators. Non-agent runs are excluded with a visible count; agent runs
   missing model identity form Unknown. Require no new provider telemetry.
@@ -509,9 +540,12 @@ necessarily the dashboard's broader preparation-start Run count.
 | `operator-analytics`                         | Daily event/work/run-start counters                                                                                                                                                        | U4; unchanged.                                                                                                                                                                                                                                                                                                                                                                         |
 | New A1/A2                                    | Work lifecycle boundaries and explicit configured conclusions                                                                                                                              | Delivery cohort, opening outstanding balance, verified completion and root lifetime joins.                                                                                                                                                                                                                                                                                             |
 
-For the active dashboard, scan maintained Run/workflow facts in bounded batches,
-build identity/group lookup maps once, and calculate all its panels from the
-same materialized scan. Avoid one full scan per chart or one query per delivered
+For the active dashboard, materialize each required maintained Run/workflow
+namespace once, build identity/group lookup maps, then process cancellable,
+yielding in-memory batches for all its panels. `ProjectionStore.list(namespace)`
+currently materializes a whole namespace; it has no paging/cancellation port.
+Do not describe this as bounded storage reads or promise cancellation of an
+in-progress list call. Avoid one full scan per chart or one query per delivered
 root. Read older runs for the selected completed-root cohort in D3; a selected
 period is not permission to truncate its lifetime effort. Reuse existing indexes
 where helpful, but a new analytics index or daily aggregate is not required until
@@ -770,13 +804,20 @@ spending is required. At minimum prove:
 2. All panels in a tab share bounds; seven days includes today and is 168 hours
    across time zones/DST. Boundary events obey `[from,to)`. Count, rate, average
    and cumulative empty buckets follow their different rules.
-3. Nested descendants and repeated child completions add effort without adding
+3. Nested descendants, watch-child workflows sharing the root WorkItem, and
+   repeated child completions add effort without adding
    root deliveries; duplicate/replayed facts cannot increment counts. An earlier
    non-concluding completion cannot steal the later configured completion date.
-4. Old unflagged completions are historical context, not asserted configured
+4. Unflagged completions, including current non-concluding routes, are
+   historical context, not asserted configured
    deliveries. Closed unverified roots leave outstanding work separately from
    cancellation and delivery. Deleting an already delivered root does not erase
    its historical delivery or subtract scope twice.
+   Cover close-before-conclusion and conclusion-before-close as verified
+   deliveries, an arbitrary close without conclusion as unverified, and prior
+   cancellation/deletion as disqualifying. Include closure before the window
+   with an explicit conclusion inside it and verify retrospective opening/gap
+   reconciliation without double-counting an exit.
 5. Opening outstanding work includes old roots; intake, deliveries and exits
    reconcile to the end gap. Missing creation/timestamp inconsistencies remain
    visible exclusions. Age bands use current outstanding work independently of
@@ -786,7 +827,10 @@ spending is required. At minimum prove:
    Parallel effort can exceed elapsed time. Agent and deterministic roots have
    distinct usage eligibility; zero is never used for unknown cost.
 7. Run lifecycle updates count once; deterministic outcomes use typed activity
-   outcomes. Rejections/waits are not failures; rate denominators exclude active,
+   outcomes, including Integrated as a distinct successful/evaluated result.
+   Strict Done and broader Success rates differ; raw unknown/custom kinds remain
+   visible outside the evaluated denominator. Rejections/waits are not failures;
+   rate denominators exclude active,
    cancelled, ambiguous and unrecognized outcomes. Small/empty samples display
    counts and gaps correctly. Additional attempts use actual cohort Run IDs.
 8. Accepted child results/corrective activations retain their existing durable
