@@ -55,4 +55,15 @@ describe('style baseline', () => {
       '@typescript-eslint/consistent-type-imports',
     ]);
   });
+
+  it('lints web TSX components with browser globals', async () => {
+    const [result] = await eslint.lintText(
+      `const unused = 1;
+export const Probe = () => <button onClick={() => window.alert('ok')}>OK</button>;`,
+      { filePath: 'src/surfaces/web/src/components/probe.tsx' },
+    );
+    expect(result!.messages.map(({ ruleId }) => ruleId)).toEqual([
+      '@typescript-eslint/no-unused-vars',
+    ]);
+  });
 });

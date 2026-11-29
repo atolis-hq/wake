@@ -1,3 +1,5 @@
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AuditEventResponse } from '../../../../api/contracts/index.js';
@@ -6,7 +8,14 @@ import { queryKeys } from '../../api/query-keys.js';
 import { refreshPolicy } from '../../api/refresh-policy.js';
 import { CursorPagination, useCursorNavigation } from '../../components/cursor-pagination.js';
 import { LocalTime } from '../../components/local-time.js';
-import { Button, EmptyState, ErrorState, LoadingState } from '../../components/primitives.js';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+} from '../../components/primitives.js';
+import { JsonView } from '../../components/ui/index.js';
 import styles from '../features.module.css';
 
 const eventLimit = 200;
@@ -70,6 +79,10 @@ function EventsCollection({
   }, [query.data]);
   return (
     <>
+      <PageHeader
+        title="Events"
+        description="Audit log of what Wake observed and decided, newest first."
+      />
       {query.isPending ? (
         <LoadingState label="Loading events" />
       ) : query.error && !query.data ? (
@@ -90,8 +103,15 @@ function EventsCollection({
   );
 }
 
+/** "integration.github.work-observed" -> muted domain prefix + bold event name. */
+function splitEventType(type: string): { readonly domain: string; readonly name: string } {
+  const cut = type.lastIndexOf('.') + 1;
+  return { domain: type.slice(0, cut), name: type.slice(cut) };
+}
+
 export function EventRow({ record }: { readonly record: AuditEventResponse }) {
   const [expanded, setExpanded] = useState(false);
+  const { domain, name } = splitEventType(record.type);
   return (
     <li className={styles.event}>
       <button
@@ -100,16 +120,23 @@ export function EventRow({ record }: { readonly record: AuditEventResponse }) {
         onClick={() => setExpanded((value) => !value)}
         aria-expanded={expanded}
       >
-        <LocalTime value={record.occurredAt} />
-        <span className={styles.eventType}>{record.type}</span>
-        <span className={styles.eventId}>{record.id}</span>
-        <span className={styles.eventChevron} aria-hidden="true">
-          {expanded ? 'v' : '>'}
+        <span className={styles.eventTime}>
+          <LocalTime value={record.occurredAt} />
         </span>
+        <span className={styles.eventType}>
+          <span className={styles.eventDomain}>{domain}</span>
+          <span className={styles.eventName}>{name}</span>
+        </span>
+        <span className={styles.eventId}>{record.id}</span>
+        <FontAwesomeIcon
+          icon={faChevronRight}
+          aria-hidden="true"
+          className={`${styles.eventChevron} ${expanded ? styles.eventChevronOpen : ''}`}
+        />
       </button>
       {expanded && (
         <div className={styles.eventPayload}>
-          <pre>{JSON.stringify(record, null, 2)}</pre>
+          <JsonView value={record} />
         </div>
       )}
     </li>

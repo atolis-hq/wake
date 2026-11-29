@@ -169,10 +169,13 @@ it('keeps today’s system counters available on a keyboard-accessible tab', asy
   });
   const tab = screen.getByRole('tab', { name: 'Reports' });
   fireEvent.keyDown(tab, { key: 'End' });
-  const panel = screen.getByRole('tabpanel', { name: 'System activity' });
+  // Radix moves focus and activates the tab asynchronously.
+  const panel = await screen.findByRole('tabpanel', { name: 'System activity' });
   expect(await within(panel).findByText('12')).toBeTruthy();
   expect(urls).toContain('/api/v1/observability/metrics?days=1');
-  expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'System activity' }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'System activity' })),
+  );
 });
 
 it('shows whole-window counts and shares and switches all six dimensions', async () => {

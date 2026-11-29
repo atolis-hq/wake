@@ -1,0 +1,859 @@
+/* Layout components size themselves from their own container width, not the viewport,
+   so they behave the same in the sidebar shell, a narrow pane and the gallery's phone frame.
+   The single wide breakpoint is 40rem of container width. */
+
+/* ---- Section ---- */
+.section {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+.sectionHead {
+  margin-bottom: var(--space-3);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.sectionTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.sectionDescription {
+  margin: 0.15rem 0 0;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- CardGrid + ResourceCard ---- */
+.cardGrid {
+  container-type: inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cardGridInner {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: 1fr;
+}
+@container (min-width: 40rem) {
+  .cardGridInner {
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  }
+}
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: border-color 120ms;
+}
+.card:hover {
+  border-color: var(--border-strong);
+}
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cardTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* Whole-card hit target; the overflow menu sits above it. */
+.cardLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+.cardLink:hover {
+  text-decoration: none;
+}
+.cardLink:focus-visible {
+  outline: none;
+}
+.cardLink:focus-visible::after {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.cardBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.cardDescription {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+.cardMeta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.cardMeta dt {
+  color: var(--ink-muted);
+}
+.cardMeta dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- OverflowMenu ---- */
+.menuTrigger {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: -0.4rem -0.4rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.menuTrigger:hover,
+.menuTrigger[data-state='open'] {
+  background: var(--surface-inset);
+  color: var(--ink);
+}
+.menuContent {
+  z-index: 50;
+  min-width: 11rem;
+  padding: var(--space-1);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.6rem var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.menuItem[data-highlighted] {
+  background: var(--surface-inset);
+}
+.menuItem[data-disabled] {
+  color: var(--ink-muted);
+  cursor: default;
+}
+.menuDanger {
+  color: var(--bad);
+}
+
+/* ---- DescriptionList ---- */
+.summaryCard {
+  display: grid;
+  /* Status stays top right beside the facts at every width; actions drop below when narrow. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'facts status'
+    'actions actions';
+  gap: 0 var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.descriptionList {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  margin: 0;
+}
+.summaryFacts {
+  grid-area: facts;
+}
+.summaryStatus {
+  grid-area: status;
+  justify-self: end;
+}
+.summaryActions {
+  grid-area: actions;
+  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+.summaryActions .hint {
+  margin: 0;
+}
+.container {
+  container-type: inline-size;
+}
+.descriptionItem {
+  min-width: 0;
+}
+.descriptionItem dt {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.descriptionItem dd {
+  margin: 0.15rem 0 0;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+@container (min-width: 40rem) {
+  .summaryCard {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'facts status'
+      'facts actions';
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  .descriptionList {
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  }
+  .summaryActions {
+    justify-items: end;
+    text-align: right;
+    max-width: 16rem;
+  }
+}
+
+/* ---- DataList ---- */
+.dataList {
+  container-type: inline-size;
+}
+.dlInner {
+  display: block;
+}
+.dlTable {
+  display: none;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.dlTable caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.dlTable th {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border-strong);
+}
+.dlTable td {
+  padding: var(--space-3);
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: break-word;
+}
+.dlTable tbody tr:hover {
+  background: var(--surface-card);
+}
+.dlNumeric {
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dlRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.dlRow {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.dlRowTitle {
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dlRowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+.dlRowMeta > * {
+  min-width: 0;
+}
+.dlMore {
+  font-size: var(--text-sm);
+}
+.dlMore summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+  padding: var(--space-1) 0;
+}
+.dlMore dl {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) 1fr;
+  gap: 0.2rem var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+.dlMore dt {
+  color: var(--ink-muted);
+}
+.dlMore dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@container (min-width: 40rem) {
+  .dlTable {
+    display: table;
+  }
+  .dlRows {
+    display: none;
+  }
+}
+
+/* ---- StatTile row ---- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@container (min-width: 40rem) {
+  .stats {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+}
+.stat {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.statValue {
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.statLabel {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ---- Bottom sheet (OverflowMenu on phones) ---- */
+.sheetOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--scrim);
+}
+.sheet {
+  position: fixed;
+  z-index: 61;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.5);
+}
+.sheet::before {
+  content: '';
+  justify-self: center;
+  width: 2.5rem;
+  height: 0.25rem;
+  margin-bottom: var(--space-1);
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+.sheetTitle {
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.sheetAction {
+  min-height: 3rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-base);
+  text-align: left;
+  cursor: pointer;
+}
+.sheetAction:active,
+.sheetAction:hover {
+  background: var(--surface-inset);
+}
+.sheetAction:disabled {
+  color: var(--ink-muted);
+}
+.sheetCancel {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+/* ---- Disclosure + PageActions ---- */
+.disclosure {
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.disclosure > summary {
+  font-size: var(--text-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure > summary::before {
+  content: '\25B8';
+  color: var(--ink-muted);
+  margin-right: var(--space-2);
+  transition: transform 120ms;
+}
+.disclosure[open] > summary::before {
+  transform: rotate(90deg);
+}
+.disclosureTitle {
+  flex: 1;
+}
+.disclosureCount {
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.disclosureBody {
+  font-size: var(--text-sm);
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+  min-width: 0;
+}
+.disclosureBody pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: var(--space-3);
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.pageActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.backLink {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+.hint {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* A DataList inside a Disclosure sits in an already-bordered card: flatten rows to dividers. */
+.disclosureBody .dlRows {
+  gap: 0;
+}
+.disclosureBody .dlRow {
+  padding: var(--space-3) 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+.disclosureBody .dlRow:first-child {
+  border-top: 0;
+}
+
+/* Muted second line under a primary cell, e.g. an external reference under a title. */
+.rowSubtitle {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+/* ---- Tabs: same full-width bar as the existing work and configuration tabs ---- */
+.tabList {
+  display: flex;
+  flex-wrap: wrap;
+  margin: calc(-1 * var(--main-padding, var(--space-5)))
+    calc(-1 * var(--main-padding, var(--space-5))) var(--space-4);
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--border);
+}
+.tabTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  box-shadow: inset 0 -2px transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.tabTrigger:hover,
+.tabTrigger:focus-visible {
+  color: var(--ink);
+  background: var(--surface-card);
+}
+/* Tabs signal focus with the hover background and the active underline, not a ring box. */
+.tabTrigger:focus,
+.tabTrigger:focus-visible {
+  outline: none;
+}
+.tabTrigger[data-state='active'] {
+  color: var(--accent-light);
+  background: var(--surface);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.tabCount {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+.tabPanel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+@media (max-width: 48rem) {
+  .tabTrigger {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: var(--space-3) var(--space-2);
+    font-size: var(--text-xs);
+  }
+}
+
+/* ---- JsonView ---- */
+.jsonWrap {
+  position: relative;
+  min-width: 0;
+}
+.json {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: pre;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  tab-size: 2;
+}
+.jsonCopy {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-3);
+  z-index: 1;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  opacity: 0.8;
+}
+.jsonCopy:hover {
+  color: var(--ink);
+  opacity: 1;
+}
+.jsonKey {
+  color: var(--json-key);
+}
+.jsonString {
+  color: var(--json-string);
+}
+.jsonNumber {
+  color: var(--json-number);
+}
+.jsonLiteral {
+  color: var(--json-literal);
+}
+
+/* Beat app-wide mobile rules (`.main pre`, `.eventPayload pre`) that force wrapping. */
+.jsonWrap .json,
+.jsonWrap .json code {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.detailHeaderAside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- ItemList ---- */
+.itemList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.itemRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.itemRow:first-child {
+  border-top: 0;
+}
+.itemMain {
+  min-width: 0;
+}
+.itemTitle {
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.itemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+.itemActions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+/* ---- Editor ---- */
+.autoTextArea {
+  display: block;
+  width: 100%;
+  min-height: 14rem;
+  max-height: 70dvh;
+  padding: var(--space-3);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  resize: vertical;
+}
+.stickyActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  background: linear-gradient(to top, var(--surface) 70%, transparent);
+}
+
+/* Inside a Section the grid gap already spaces the head. */
+.section > .sectionHead {
+  margin-bottom: 0;
+}
+
+/* ---- Fields, CopyValue, TokenList ---- */
+.fieldRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.field {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.fieldLabel {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.select {
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.copyValue {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.copyValue code {
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 0.15rem 0.4rem;
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+.copyValue button {
+  flex: none;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.tokenList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tokenList code {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+/* An ItemList inside a Disclosure sits in an already-bordered card: drop its own box. */
+.disclosureBody .itemList {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.disclosureBody .itemRow {
+  padding-inline: 0;
+}
+
+/* No nested borders: a bordered block inside a card or disclosure drops its own box. */
+.card .summaryCard,
+.disclosureBody .summaryCard {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.disclosureBody .json {
+  border: 0;
+}
+.disclosureBody > article {
+  max-width: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Expandable extra text on a card: borderless, so it never nests a box inside the card. */
+.cardDetails {
+  font-size: var(--text-sm);
+}
+.cardDetails summary {
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.cardDetails > div {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.cardStatus {
+  flex: none;
+  margin-top: -0.1rem;
+}
+
+.dlRowHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.dlRowHead .dlRowTitle {
+  min-width: 0;
+}
+.dlRowStatus {
+  flex: none;
+}

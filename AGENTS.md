@@ -139,6 +139,12 @@ commands run on the host.
   retry-with-a-bigger-model behavior; bounded retry belongs to workflow policy.
 - Keep comments short and rationale-focused. Do not narrate obvious code.
 
+## Web UI design
+
+Before changing the web UI, read `src/surfaces/web/DESIGN.md` and the scoped
+`src/surfaces/web/AGENTS.md`. Reuse the shared patterns and check desktop and
+mobile layouts.
+
 ## Documentation requirements
 
 When changing the CLI surface or configuration schema, update the relevant

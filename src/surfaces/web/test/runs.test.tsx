@@ -118,10 +118,15 @@ describe('run detail', () => {
           <App client={client} />
         </MemoryRouter>,
       );
-      expect(await screen.findByText('Starting')).toBeTruthy();
-      expect(screen.getByText('Running')).toBeTruthy();
-      const startingRow = screen.getByRole('link', { name: 'run-starting' }).closest('tr');
-      if (startingRow === null) throw new Error('Expected the starting run row');
+      // DataList renders both a table and compact rows; CSS picks one by container width.
+      expect((await screen.findAllByText('Starting')).length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Running').length).toBeGreaterThan(0);
+      const startingRow = screen
+        .getAllByRole('link')
+        .find((link) => link.getAttribute('href') === '/runs/run-starting')
+        ?.closest('tr');
+      if (startingRow === undefined || startingRow === null)
+        throw new Error('Expected the starting run row');
       expect(within(startingRow).getByText('2m')).toBeTruthy();
       unmount();
 

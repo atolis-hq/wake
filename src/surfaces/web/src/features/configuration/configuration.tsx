@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { type KeyboardEvent, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApiClient } from '../../api/context.js';
 import { queryKeys } from '../../api/query-keys.js';
@@ -8,13 +8,23 @@ import {
   Button,
   EmptyState,
   ErrorState,
-  JsonViewer,
   LoadingState,
   PageHeader,
-  Panel,
 } from '../../components/primitives.js';
+import {
+  CardGrid,
+  CopyValue,
+  DescriptionList,
+  Disclosure,
+  Hint,
+  JsonView,
+  ResourceCard,
+  Section,
+  TabPanel,
+  Tabs,
+  TokenList,
+} from '../../components/ui/index.js';
 import { ConnectionsPage } from '../connections/connections.js';
-import styles from '../features.module.css';
 import { WorkflowList } from '../workflows/workflows.js';
 
 export function ConfigurationPage() {
@@ -46,27 +56,15 @@ export function ConfigurationPage() {
     refetchInterval: refreshPolicy.webhooks,
     enabled: tab === 'webhooks',
   });
-  const navigateTabs = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const tabs = Array.from(
-      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
-    );
-    const currentIndex = tabs.indexOf(event.currentTarget);
-    if (currentIndex < 0) return;
-    const nextIndex =
-      event.key === 'ArrowRight'
-        ? (currentIndex + 1) % tabs.length
-        : event.key === 'ArrowLeft'
-          ? (currentIndex - 1 + tabs.length) % tabs.length
-          : undefined;
-    if (nextIndex === undefined) return;
-    event.preventDefault();
-    const nextTab = tabs[nextIndex];
-    if (nextTab === undefined) return;
-    setTab(nextTab.dataset.tab as typeof tab);
-    nextTab.focus();
-  };
   const refreshControls = (
     <PageHeader
+      {...(tab === 'configuration'
+        ? {
+            title: 'Configuration',
+            description:
+              'Effective configuration as Wake loaded it (read-only), plus commands, webhooks, workflows and connections.',
+          }
+        : {})}
       actions={
         <Button
           type="button"
@@ -94,86 +92,25 @@ export function ConfigurationPage() {
     />
   );
   return (
-    <>
-      <div className={styles.tabs} role="tablist" aria-label="Configuration sections">
-        <button
-          type="button"
-          role="tab"
-          data-tab="configuration"
-          id="configuration-tab"
-          aria-controls="configuration-panel"
-          aria-selected={tab === 'configuration'}
-          tabIndex={tab === 'configuration' ? 0 : -1}
-          onKeyDown={navigateTabs}
-          onClick={() => setTab('configuration')}
-        >
-          Configuration
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-tab="commands"
-          id="commands-tab"
-          aria-controls="commands-panel"
-          aria-selected={tab === 'commands'}
-          tabIndex={tab === 'commands' ? 0 : -1}
-          onKeyDown={navigateTabs}
-          onClick={() => setTab('commands')}
-        >
-          Commands
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-tab="webhooks"
-          id="webhooks-tab"
-          aria-controls="webhooks-panel"
-          aria-selected={tab === 'webhooks'}
-          tabIndex={tab === 'webhooks' ? 0 : -1}
-          onKeyDown={navigateTabs}
-          onClick={() => setTab('webhooks')}
-        >
-          Webhooks
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-tab="workflows"
-          id="workflows-tab"
-          aria-controls="workflows-panel"
-          aria-selected={tab === 'workflows'}
-          tabIndex={tab === 'workflows' ? 0 : -1}
-          onKeyDown={navigateTabs}
-          onClick={() => setTab('workflows')}
-        >
-          Workflows
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-tab="connections"
-          id="connections-tab"
-          aria-controls="connections-panel"
-          aria-selected={tab === 'connections'}
-          tabIndex={tab === 'connections' ? 0 : -1}
-          onKeyDown={navigateTabs}
-          onClick={() => setTab('connections')}
-        >
-          Connections
-        </button>
-      </div>
+    <Tabs
+      label="Configuration sections"
+      value={tab}
+      onValueChange={(next) => setTab(next as typeof tab)}
+      tabs={[
+        { id: 'configuration', label: 'Configuration' },
+        { id: 'commands', label: 'Commands' },
+        { id: 'webhooks', label: 'Webhooks' },
+        { id: 'workflows', label: 'Workflows' },
+        { id: 'connections', label: 'Connections' },
+      ]}
+    >
       {tab === 'connections' && (
-        <section id="connections-panel" role="tabpanel" aria-labelledby="connections-tab">
+        <TabPanel id="connections">
           <ConnectionsPage embedded />
-        </section>
+        </TabPanel>
       )}
       {tab === 'connections' ? null : tab === 'commands' ? (
-        <section
-          id="commands-panel"
-          role="tabpanel"
-          aria-labelledby="commands-tab"
-          className={styles.tabPanel}
-        >
+        <TabPanel id="commands">
           {refreshControls}
           {commandsQuery.isPending ? (
             <LoadingState label="Loading commands" />
@@ -182,38 +119,28 @@ export function ConfigurationPage() {
           ) : (
             commandsQuery.data && (
               <>
-                <p>Commands and actions recognized by each configured surface adapter.</p>
+                <Hint>Commands and actions recognized by each configured surface adapter.</Hint>
                 {commandsQuery.data.data.adapters.length === 0 ? (
                   <EmptyState>No adapters expose commands</EmptyState>
                 ) : (
-                  commandsQuery.data.data.adapters.map((adapter) => (
-                    <Panel key={adapter.adapter}>
-                      <h2>{adapter.adapter}</h2>
-                      {adapter.commands.length === 0 ? (
-                        <EmptyState>No commands</EmptyState>
-                      ) : (
-                        <ul>
-                          {adapter.commands.map((command) => (
-                            <li key={command.syntax}>
-                              <code>{command.syntax}</code>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </Panel>
-                  ))
+                  <CardGrid label="Adapters">
+                    {commandsQuery.data.data.adapters.map((adapter) => (
+                      <ResourceCard key={adapter.adapter} title={adapter.adapter}>
+                        {adapter.commands.length === 0 ? (
+                          <Hint>No commands</Hint>
+                        ) : (
+                          <TokenList items={adapter.commands.map((command) => command.syntax)} />
+                        )}
+                      </ResourceCard>
+                    ))}
+                  </CardGrid>
                 )}
               </>
             )
           )}
-        </section>
+        </TabPanel>
       ) : tab === 'webhooks' ? (
-        <section
-          id="webhooks-panel"
-          role="tabpanel"
-          aria-labelledby="webhooks-tab"
-          className={styles.tabPanel}
-        >
+        <TabPanel id="webhooks">
           {refreshControls}
           {webhooksQuery.isPending ? (
             <LoadingState label="Loading webhook setup instructions" />
@@ -222,48 +149,41 @@ export function ConfigurationPage() {
           ) : webhooksQuery.data?.data.adapters.length === 0 ? (
             <EmptyState>No webhook-enabled adapters are configured</EmptyState>
           ) : (
-            webhooksQuery.data?.data.adapters.flatMap((adapter) =>
-              adapter.hooks.map((hook) => (
-                <Panel key={`${adapter.adapter}:${hook.scope}`}>
-                  <h2>{hook.scope}</h2>
-                  <p>
-                    Configure this webhook manually in {adapter.provider} when Wake cannot manage
-                    it.
-                  </p>
-                  <p>
-                    Payload URL: <code>{hook.endpoint}</code>
-                  </p>
-                  <p>
-                    Content type: <code>application/json</code>
-                  </p>
-                  <p>
-                    Events: <code>{hook.events.join(', ')}</code>
-                  </p>
-                  <p>
-                    Signing secret: <code>{hook.secret}</code>
-                  </p>
-                </Panel>
-              )),
-            )
+            <CardGrid label="Webhooks">
+              {webhooksQuery.data?.data.adapters.flatMap((adapter) =>
+                adapter.hooks.map((hook) => (
+                  <ResourceCard
+                    key={`${adapter.adapter}:${hook.scope}`}
+                    title={hook.scope}
+                    description={`Configure this webhook manually in ${adapter.provider} when Wake cannot manage it.`}
+                  >
+                    <DescriptionList
+                      items={[
+                        {
+                          label: 'Payload URL',
+                          value: <CopyValue value={hook.endpoint} label="payload URL" />,
+                        },
+                        { label: 'Content type', value: <code>application/json</code> },
+                        { label: 'Events', value: <TokenList items={hook.events} /> },
+                        {
+                          label: 'Signing secret',
+                          value: <CopyValue value={hook.secret} label="signing secret" />,
+                        },
+                      ]}
+                    />
+                  </ResourceCard>
+                )),
+              )}
+            </CardGrid>
           )}
-        </section>
+        </TabPanel>
       ) : tab === 'workflows' ? (
-        <section
-          id="workflows-panel"
-          role="tabpanel"
-          aria-labelledby="workflows-tab"
-          className={styles.tabPanel}
-        >
+        <TabPanel id="workflows">
           {refreshControls}
           <WorkflowList />
-        </section>
+        </TabPanel>
       ) : (
-        <section
-          id="configuration-panel"
-          role="tabpanel"
-          aria-labelledby="configuration-tab"
-          className={styles.tabPanel}
-        >
+        <TabPanel id="configuration">
           {refreshControls}
           {configurationQuery.isPending ? (
             <LoadingState label="Loading redacted configuration" />
@@ -274,14 +194,72 @@ export function ConfigurationPage() {
             />
           ) : (
             configurationQuery.data && (
-              <Panel>
-                <p>Read-only effective configuration. Secrets are redacted by Wake.</p>
-                <JsonViewer value={configurationQuery.data.data.configuration} />
-              </Panel>
+              <>
+                <Hint>Read-only effective configuration. Secrets are redacted by Wake.</Hint>
+                <ConfigurationSections value={configurationQuery.data.data.configuration} />
+              </>
             )
           )}
-        </section>
+        </TabPanel>
       )}
+    </Tabs>
+  );
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isPrimitive = (value: unknown) =>
+  value === null || ['string', 'number', 'boolean'].includes(typeof value);
+const isEmpty = (value: unknown) =>
+  isPlainObject(value)
+    ? Object.keys(value).length === 0
+    : Array.isArray(value) && value.length === 0;
+
+/**
+ * Top-level config sections by how much they say: empty or scalar ones collapse into one
+ * "defaults" card, flat ones show as facts, and nested ones stay as collapsible JSON.
+ */
+function ConfigurationSections({ value }: { readonly value: unknown }) {
+  if (!isPlainObject(value)) return <JsonView value={value} />;
+  const entries = Object.entries(value);
+  const trivial = entries.filter(([, section]) => isPrimitive(section) || isEmpty(section));
+  const flat = entries.filter(
+    ([, section]) =>
+      isPlainObject(section) &&
+      !isEmpty(section) &&
+      Object.values(section).every((entry) => isPrimitive(entry)),
+  );
+  const nested = entries.filter(
+    ([name]) =>
+      !trivial.some(([other]) => other === name) && !flat.some(([other]) => other === name),
+  );
+  return (
+    <>
+      {trivial.length > 0 && (
+        <Section title="Defaults" description="Sections that are unset or hold a single value.">
+          <DescriptionList
+            items={trivial.map(([name, section]) => ({
+              label: name,
+              value: isPrimitive(section) ? String(section) : 'not set',
+            }))}
+          />
+        </Section>
+      )}
+      {flat.map(([name, section]) => (
+        <Section key={name} title={name}>
+          <DescriptionList
+            items={Object.entries(section as Record<string, unknown>).map(([key, entry]) => ({
+              label: key,
+              value: String(entry),
+            }))}
+          />
+        </Section>
+      ))}
+      {nested.map(([name, section]) => (
+        <Disclosure key={name} title={name}>
+          <JsonView value={section} />
+        </Disclosure>
+      ))}
     </>
   );
 }

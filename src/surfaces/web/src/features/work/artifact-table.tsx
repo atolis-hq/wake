@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import type { WorkDetailResponse } from '../../../../api/contracts/work.js';
-import { DataTable } from '../../components/data-table.js';
+import { fmtBytes } from '../../components/format.js';
 import { Button } from '../../components/primitives.js';
+import { ItemList, ItemRow } from '../../components/ui/index.js';
 
 export type WorkArtifact = WorkDetailResponse['artifacts'][number];
 
@@ -20,34 +21,28 @@ export function ArtifactTable({
   readonly onView: (artifact: WorkArtifact) => void;
 }) {
   return (
-    <DataTable
-      caption={caption}
-      rows={rows}
-      rowKey={(artifact) => `${artifact.source?.workItemKey ?? ''}/${artifact.revisionId}`}
-      columns={[
-        ...(showSource
-          ? [
-              {
-                label: 'From',
-                render: (artifact: WorkArtifact) =>
-                  artifact.source === undefined ? null : (
-                    <>
-                      <Link to={`/work/${encodeURIComponent(artifact.source.workItemKey)}`}>
-                        {artifact.producer}
-                      </Link>{' '}
-                      ({relationLabels[artifact.source.relation]})
-                    </>
-                  ),
-              },
-            ]
-          : [{ label: 'Producer', render: (artifact: WorkArtifact) => artifact.producer }]),
-        {
-          label: 'Path',
-          render: (artifact) => <a href={artifact.href}>{artifact.path}</a>,
-        },
-        {
-          label: 'View',
-          render: (artifact) =>
+    <ItemList label={caption}>
+      {rows.map((artifact) => (
+        <ItemRow
+          key={`${artifact.source?.workItemKey ?? ''}/${artifact.revisionId}`}
+          title={<a href={artifact.href}>{artifact.path}</a>}
+          meta={
+            <>
+              {showSource && artifact.source !== undefined ? (
+                <span>
+                  <Link to={`/work/${encodeURIComponent(artifact.source.workItemKey)}`}>
+                    {artifact.producer}
+                  </Link>{' '}
+                  ({relationLabels[artifact.source.relation]})
+                </span>
+              ) : (
+                <span>{artifact.producer}</span>
+              )}
+              <span>{artifact.mediaType ?? 'binary'}</span>
+              {artifact.byteLength !== undefined && <span>{fmtBytes(artifact.byteLength)}</span>}
+            </>
+          }
+          actions={
             /\.md$/i.test(artifact.path) ? (
               <Button
                 variant="secondary"
@@ -56,11 +51,10 @@ export function ArtifactTable({
               >
                 View
               </Button>
-            ) : null,
-        },
-        { label: 'Type', render: (artifact) => artifact.mediaType ?? 'binary' },
-        { label: 'Bytes', render: (artifact) => artifact.byteLength?.toLocaleString() ?? '?' },
-      ]}
-    />
+            ) : undefined
+          }
+        />
+      ))}
+    </ItemList>
   );
 }

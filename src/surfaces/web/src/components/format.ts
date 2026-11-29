@@ -19,3 +19,9 @@ export function fmtDuration(ms: number): string {
   if (totalHours < 24) return `${totalHours}h${totalMinutes % 60}m`;
   return `${Math.floor(totalHours / 24)}d`;
 }
+
+export function fmtBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

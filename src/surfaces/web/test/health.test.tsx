@@ -17,18 +17,16 @@ describe('adapter health table', () => {
     expect(await screen.findByRole('heading', { name: 'System checks' })).toBeTruthy();
     expect(screen.getByText('journal')).toBeTruthy();
     expect(screen.getByText('1 healthy')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Adapter health' }));
-    const table = await screen.findByRole('table', { name: 'Adapter health' });
-    const rows = within(table).getAllByRole('row');
-    expect(rows).toHaveLength(3); // header + 2 checks
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Adapter health' }), { button: 0 });
+    const table = await screen.findByRole('list', { name: 'Adapter health' });
+    expect(within(table).getAllByRole('listitem')).toHaveLength(2); // one card per check
 
     expect(within(table).getByText('github-issues')).toBeTruthy();
-    expect(within(table).getAllByText('atolis-hq/wake')).toHaveLength(2);
-    expect(within(table).getByText('poll')).toBeTruthy();
+    expect(within(table).getByText('atolis-hq/wake · poll')).toBeTruthy();
     expect(within(table).getByText('12')).toBeTruthy();
 
     expect(within(table).getByText('github-pull-requests')).toBeTruthy();
-    expect(within(table).getByText('deliver')).toBeTruthy();
+    expect(within(table).getByText('atolis-hq/wake · deliver')).toBeTruthy();
     expect(within(table).getByText('degraded')).toBeTruthy();
     expect(within(table).getByText('3 consecutive failures')).toBeTruthy();
 
@@ -45,14 +43,19 @@ describe('adapter health table', () => {
     const overview = await screen.findByRole('tab', { name: 'Overview' });
     overview.focus();
     fireEvent.keyDown(overview, { key: 'End' });
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Maintenance recovery' }));
+    // Radix moves focus (and activates the tab) asynchronously.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('tab', { name: 'Maintenance recovery' }),
+      ),
+    );
     expect(
       within(screen.getByRole('tabpanel', { name: 'Maintenance recovery' })).getByRole('button', {
         name: 'Refresh health',
       }),
     ).toBeTruthy();
     expect(screen.getByText('No maintenance lease')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Runner availability' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Runner availability' }), { button: 0 });
     expect(await screen.findByText('No runners configured')).toBeTruthy();
     expect(screen.queryByText(/journal: ok/)).toBeNull();
   });
@@ -63,7 +66,9 @@ describe('adapter health table', () => {
         <App client={client(true)} />
       </MemoryRouter>,
     );
-    fireEvent.click(await screen.findByRole('tab', { name: 'Runner availability' }));
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Runner availability' }), {
+      button: 0,
+    });
     expect(
       await screen.findByText(
         'authentication: runner authentication required; restore credentials and resume the runner',
@@ -123,7 +128,9 @@ describe('adapter health table', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole('tab', { name: 'Maintenance recovery' }));
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Maintenance recovery' }), {
+      button: 0,
+    });
     fireEvent.click(await screen.findByRole('button', { name: 'Clear failed maintenance' }));
 
     await waitFor(() => expect(calls).toHaveLength(1));

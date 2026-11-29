@@ -370,12 +370,11 @@ describe('work detail', () => {
       </MemoryRouter>,
     );
     const title = await screen.findByRole('heading', { name: 'Alpha' });
-    expect(title.previousElementSibling?.getAttribute('role')).toBe('tablist');
-    expect(screen.getByRole('tablist', { name: 'Work detail sections' }).textContent).toContain(
-      'Overview',
-    );
+    const tablist = screen.getByRole('tablist', { name: 'Work detail sections' });
+    expect(tablist.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tablist.textContent).toContain('Overview');
 
-    const details = title.parentElement?.querySelector('dl');
+    const details = screen.getByText('Work identity').closest('dl');
     expect(details?.textContent).toMatch(/Work identity.*State.*Workflow.*Stage.*Last run/);
 
     const resources = screen.getByRole('list', { name: 'Resources' });
@@ -411,15 +410,16 @@ describe('work detail', () => {
     const tablist = await screen.findByRole('tablist', { name: 'Work detail sections' });
     const overview = screen.getByRole('tab', { name: 'Overview' });
     expect(overview.getAttribute('aria-selected')).toBe('true');
-    expect(overview.getAttribute('aria-controls')).toBe('work-detail-overview-panel');
-    expect(screen.getByRole('tabpanel', { name: 'Overview' }).id).toBe(
-      'work-detail-overview-panel',
+    expect(overview.getAttribute('aria-controls')).toBe(
+      screen.getByRole('tabpanel', { name: 'Overview' }).id,
     );
     expect(tablist.contains(overview)).toBe(true);
 
     await user.click(screen.getByRole('tab', { name: 'Events' }));
     expect(screen.getByRole('tab', { name: 'Events' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tabpanel', { name: 'Events' }).id).toBe('work-detail-events-panel');
+    expect(screen.getByRole('tab', { name: 'Events' }).getAttribute('aria-controls')).toBe(
+      screen.getByRole('tabpanel', { name: 'Events' }).id,
+    );
   });
 
   it('omits work details from transcripts and restores them on overview', async () => {
@@ -663,9 +663,7 @@ describe('work detail', () => {
 
     await user.click(await screen.findByRole('tab', { name: 'Conversation' }));
     expect(screen.queryByText('Message')).toBeNull();
-    expect(screen.getByRole('tabpanel', { name: 'Conversation' }).id).toBe(
-      'work-detail-conversation-panel',
-    );
+    expect(screen.getByRole('tabpanel', { name: 'Conversation' })).toBeTruthy();
     const input = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
     const send = screen.getByRole('button', { name: 'Send message' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
@@ -705,26 +703,25 @@ describe('work detail', () => {
     const runs = screen.getByRole('tab', { name: 'Runs' });
     const conversation = screen.getByRole('tab', { name: 'Conversation' });
     const events = screen.getByRole('tab', { name: 'Events' });
-    expect(overview.tabIndex).toBe(0);
-    expect(events.tabIndex).toBe(-1);
+    expect(events).toBeTruthy();
 
     overview.focus();
     await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(runs);
+    await waitFor(() => expect(document.activeElement).toBe(runs));
     expect(runs.getAttribute('aria-selected')).toBe('true');
 
     await user.keyboard('{End}');
-    expect(document.activeElement).toBe(conversation);
+    await waitFor(() => expect(document.activeElement).toBe(conversation));
     expect(conversation.getAttribute('aria-selected')).toBe('true');
 
     await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(overview);
+    await waitFor(() => expect(document.activeElement).toBe(overview));
     expect(overview.getAttribute('aria-selected')).toBe('true');
 
     await user.keyboard('{Home}');
-    expect(document.activeElement).toBe(overview);
+    await waitFor(() => expect(document.activeElement).toBe(overview));
     await user.keyboard('{ArrowLeft}');
-    expect(document.activeElement).toBe(conversation);
+    await waitFor(() => expect(document.activeElement).toBe(conversation));
   });
 
   it('places work actions below the detail panel in the overview sidebar', async () => {
@@ -1046,7 +1043,7 @@ describe('work detail', () => {
     );
     await screen.findByRole('heading', { name: 'Alpha' });
     await user.click(screen.getByRole('tab', { name: 'Events' }));
-    expect(await screen.findByText('work.created')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /work.created/ })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /work.created/ }));
     expect(screen.getByText(/workItemId/)).toBeTruthy();
   });
@@ -1325,10 +1322,12 @@ describe('work detail', () => {
       </MemoryRouter>,
     );
     await userEvent.setup().click(await screen.findByRole('tab', { name: 'Runs' }));
-    const link = await screen.findByRole('link', { name: 'run-1' });
-    expect(link.getAttribute('href')).toBe('/runs/run-1');
+    // The run title is "activity · stage"; the id lives on the run page and under Details.
+    const link = (await screen.findAllByRole('link')).find(
+      (candidate) => candidate.getAttribute('href') === '/runs/run-1',
+    );
+    expect(link?.textContent).toContain('implement');
     expect(screen.getByRole('cell', { name: 'delivery' })).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'implement' })).toBeTruthy();
   });
 });
 

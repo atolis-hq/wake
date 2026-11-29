@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import type {
   WorkflowDetailResponse,
   WorkflowSummariesResponse,
@@ -12,15 +12,32 @@ import {
   ErrorState,
   LoadingState,
   PageHeader,
-  Panel,
+  StatusBadge,
 } from '../../components/primitives.js';
+import {
+  CardGrid,
+  DescriptionList,
+  DetailHeader,
+  Hint,
+  ItemList,
+  ItemRow,
+  ResourceCard,
+  Section,
+  SectionHeader,
+  TabPanel,
+  Tabs,
+} from '../../components/ui/index.js';
 import { WorkflowDiagramView } from '../workflow-diagram/workflow-diagram.js';
 
 const workflowPath = (name: string) => `/workflows/${encodeURIComponent(name)}`;
 
 const ROLE_GROUPS = [
-  { role: 'root', title: 'Root workflows' },
-  { role: 'child', title: 'Child workflows' },
+  { role: 'root', title: 'Root workflows', description: 'Started by work items and triggers.' },
+  {
+    role: 'child',
+    title: 'Child workflows',
+    description: 'Reusable workflows delegated from a root workflow.',
+  },
 ] as const;
 
 /** Name-and-role list only: no diagram, count, or start-condition data is loaded here. */
@@ -41,24 +58,25 @@ export function WorkflowGroups({ summaries }: { readonly summaries: WorkflowSumm
   if (summaries.workflows.length === 0) return <EmptyState>No workflows are configured</EmptyState>;
   return (
     <>
-      {ROLE_GROUPS.map(({ role, title }) => {
+      {ROLE_GROUPS.map(({ role, title, description }) => {
         const members = summaries.workflows.filter((workflow) => workflow.role === role);
         return (
-          <section key={role} aria-labelledby={`workflows-${role}`}>
-            <h2 id={`workflows-${role}`}>{title}</h2>
+          <Section key={role} title={title} description={description}>
             {members.length === 0 ? (
               <EmptyState>No {role} workflows</EmptyState>
             ) : (
-              <ul>
+              <CardGrid label={title}>
                 {members.map((workflow) => (
-                  <li key={workflow.name}>
-                    <Link to={workflowPath(workflow.name)}>{workflow.name}</Link>{' '}
-                    <small>({workflow.role})</small>
-                  </li>
+                  <ResourceCard
+                    key={workflow.name}
+                    to={workflowPath(workflow.name)}
+                    title={workflow.name}
+                    badges={[{ label: workflow.role }]}
+                  />
                 ))}
-              </ul>
+              </CardGrid>
             )}
-          </section>
+          </Section>
         );
       })}
     </>
@@ -68,7 +86,10 @@ export function WorkflowGroups({ summaries }: { readonly summaries: WorkflowSumm
 export function WorkflowsPage() {
   return (
     <>
-      <PageHeader title="Workflows" />
+      <PageHeader
+        title="Workflows"
+        description="Process definitions. Root workflows start work; child workflows are delegated."
+      />
       <WorkflowList />
     </>
   );
@@ -88,159 +109,226 @@ export function WorkflowDetail() {
   return <WorkflowDetailView workflow={query.data!.data} />;
 }
 
+const WORKFLOW_TABS = ['overview', 'stages', 'started-by', 'instances'] as const;
+type WorkflowTab = (typeof WORKFLOW_TABS)[number];
+const isWorkflowTab = (value: string | null): value is WorkflowTab =>
+  WORKFLOW_TABS.some((tab) => tab === value);
+
 export function WorkflowDetailView({ workflow }: { readonly workflow: WorkflowDetailResponse }) {
   const { definition, startedBy } = workflow;
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('tab');
+  const tab: WorkflowTab = isWorkflowTab(requested) ? requested : 'overview';
   return (
-    <>
-      <PageHeader title={`${workflow.name} (${workflow.role})`} />
-      <p>
-        <Link to="/workflows">All workflows</Link>
-      </p>
-      <section aria-labelledby="workflow-definition">
-        <h2 id="workflow-definition">Definition</h2>
-        <Panel>
-          <p>
-            Entry stage: <code>{definition.entry}</code>
-          </p>
+    <Tabs
+      label="Workflow sections"
+      value={tab}
+      onValueChange={(next) =>
+        setParams(next === 'overview' ? {} : { tab: next }, { replace: true })
+      }
+      tabs={[
+        { id: 'overview', label: 'Overview' },
+        { id: 'stages', label: 'Stages', count: definition.stages.length },
+        { id: 'started-by', label: 'Started by' },
+        { id: 'instances', label: 'Instances', count: definition.recentInstances.length },
+      ]}
+    >
+      {tab === 'overview' && (
+        <DetailHeader
+          back={{ to: '/workflows', label: 'All workflows' }}
+          title={workflow.name}
+          description={`${workflow.role} workflow`}
+        />
+      )}
+      <TabPanel id="overview">
+        <Section title="Definition">
+          <DescriptionList
+            items={[
+              { label: 'Entry stage', value: <code>{definition.entry}</code> },
+              { label: 'Stages', value: definition.stages.length },
+              {
+                label: 'Child workflows',
+                value:
+                  definition.children.length === 0 ? (
+                    'None launched'
+                  ) : (
+                    <>
+                      {definition.children.map((child, index) => (
+                        <span key={child}>
+                          {index > 0 && ', '}
+                          <Link to={workflowPath(child)}>{child}</Link>
+                        </span>
+                      ))}
+                    </>
+                  ),
+              },
+              {
+                label: 'Warnings',
+                value: definition.warnings.length === 0 ? 'None' : definition.warnings.length,
+              },
+            ]}
+          />
           <WorkflowDiagramView diagram={definition.diagram} />
-          <p>
+          <Hint>
             Stages marked &ldquo;closes work item&rdquo; contain a route with{' '}
             <code>concludesWork: true</code>.
-          </p>
-        </Panel>
-        <Panel>
-          <h3>Stages</h3>
-          <ul>
-            {definition.stages.map((stage) => (
-              <li key={stage.id}>
-                <strong>{stage.id}</strong> ({stage.activity}
-                {stage.runnerPool === undefined ? '' : `, runner pool ${stage.runnerPool}`}
-                {stage.workspace === undefined ? '' : `, workspace ${stage.workspace}`})
-                <ul>
-                  {stage.routes.map((route) => (
-                    <li key={route.outcome}>
-                      {route.outcome} &rarr; {route.target}
-                      {route.concludesWork ? ' (closes work item)' : ''}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel>
-          <h3>Child workflows</h3>
-          {definition.children.length === 0 ? (
-            <EmptyState>This workflow launches no child workflows</EmptyState>
-          ) : (
-            <ul>
-              {definition.children.map((child) => (
-                <li key={child}>
-                  <Link to={workflowPath(child)}>{child}</Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel>
-          <h3>Configuration warnings</h3>
-          {definition.warnings.length === 0 ? (
-            <EmptyState>No warnings</EmptyState>
-          ) : (
-            <ul>
+          </Hint>
+        </Section>
+        {definition.warnings.length > 0 && (
+          <Section
+            title="Configuration warnings"
+            description="Problems found in this workflow's definition."
+          >
+            <ItemList label="Configuration warnings">
               {definition.warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
+                <ItemRow
+                  key={warning}
+                  title={warning}
+                  actions={<StatusBadge tone="warning">Warning</StatusBadge>}
+                />
               ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel>
-          <h3>Recent instances</h3>
-          {definition.recentInstances.length === 0 ? (
-            <EmptyState>No instances yet</EmptyState>
-          ) : (
-            <ul>
-              {definition.recentInstances.map((instance) => (
-                <li key={instance.workflowInstanceId}>
-                  <Link to={`/work/${encodeURIComponent(instance.workItemKey)}`}>
-                    {instance.workItemKey}
-                  </Link>{' '}
-                  ({instance.status})
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </section>
-      <section aria-labelledby="workflow-started-by">
-        <h2 id="workflow-started-by">Started by</h2>
-        {startedBy.flags.length > 0 && (
-          <Panel>
-            <h3>Flags</h3>
-            <ul>
-              {startedBy.flags.map((flag) => (
-                <li key={flag}>{flag}</li>
-              ))}
-            </ul>
-          </Panel>
+            </ItemList>
+          </Section>
         )}
-        <Panel>
-          <h3>Selectors</h3>
+      </TabPanel>
+      <TabPanel id="stages">
+        <SectionHeader
+          title="Stages"
+          description="Each stage runs one activity, then routes its outcome to the next stage."
+        />
+        <CardGrid label="Stages">
+          {definition.stages.map((stage) => (
+            <ResourceCard
+              key={stage.id}
+              title={stage.id}
+              badges={stage.id === definition.entry ? [{ label: 'entry', tone: 'good' }] : []}
+            >
+              <DescriptionList
+                items={[
+                  { label: 'Activity', value: stage.activity },
+                  ...(stage.runnerPool === undefined
+                    ? []
+                    : [{ label: 'Runner pool', value: stage.runnerPool }]),
+                  ...(stage.workspace === undefined
+                    ? []
+                    : [{ label: 'Workspace', value: stage.workspace }]),
+                  {
+                    label: 'Routes',
+                    value:
+                      stage.routes.length === 0 ? (
+                        '—'
+                      ) : (
+                        <>
+                          {stage.routes.map((route) => (
+                            <div key={route.outcome}>
+                              {route.outcome} &rarr; {route.target}
+                              {route.concludesWork ? ' (closes work item)' : ''}
+                            </div>
+                          ))}
+                        </>
+                      ),
+                  },
+                ]}
+              />
+            </ResourceCard>
+          ))}
+        </CardGrid>
+      </TabPanel>
+      <TabPanel id="started-by">
+        <SectionHeader title="Started by" description="What causes this workflow to start." />
+        {startedBy.flags.length > 0 && (
+          <Section title="Flags">
+            <ItemList label="Flags">
+              {startedBy.flags.map((flag) => (
+                <ItemRow key={flag} title={flag} />
+              ))}
+            </ItemList>
+          </Section>
+        )}
+        <Section title="Selectors" description="Work item rules that choose this workflow.">
           {startedBy.selectors.length === 0 ? (
             <EmptyState>No selector starts this workflow</EmptyState>
           ) : (
-            <ul>
+            <ItemList label="Selectors">
               {startedBy.selectors.map((selector) => (
-                <li key={selector.position}>
-                  #{selector.position}:{' '}
-                  {Object.entries(selector.match)
+                <ItemRow
+                  key={selector.position}
+                  title={`#${selector.position}: ${Object.entries(selector.match)
                     .map(([facet, values]) => `${facet}: ${values.join(', ')}`)
-                    .join('; ')}{' '}
-                  (match {selector.matchMode})
-                  {selector.shadowedBy.length > 0
-                    ? ` - shadowed by selector ${selector.shadowedBy.join(', ')}`
-                    : ''}
-                </li>
+                    .join('; ')} (match ${selector.matchMode})`}
+                  meta={
+                    selector.shadowedBy.length > 0 ? (
+                      <span>shadowed by selector {selector.shadowedBy.join(', ')}</span>
+                    ) : undefined
+                  }
+                />
               ))}
-            </ul>
+            </ItemList>
           )}
-          {startedBy.isDefault && <p>Default workflow when no selector matches.</p>}
-        </Panel>
-        <Panel>
-          <h3>Triggers</h3>
+          {startedBy.isDefault && <Hint>Default workflow when no selector matches.</Hint>}
+        </Section>
+        <Section title="Triggers" description="Schedules and event rules that start it.">
           {startedBy.triggers.length === 0 ? (
             <EmptyState>No trigger starts this workflow</EmptyState>
           ) : (
-            <ul>
+            <ItemList label="Triggers">
               {startedBy.triggers.map((trigger) => (
-                <li key={trigger.id}>
-                  <Link to={`/triggers/${encodeURIComponent(trigger.id)}`}>{trigger.id}</Link>
-                  {trigger.cron === undefined ? '' : `, cron ${trigger.cron}`}
-                  {trigger.events === undefined ? '' : `, events ${trigger.events.join(', ')}`}
-                  {trigger.capacityAvailable === true ? ', when capacity is available' : ''}
-                  {trigger.contextScope === undefined
-                    ? ''
-                    : `, context scope ${trigger.contextScope}`}
-                </li>
+                <ItemRow
+                  key={trigger.id}
+                  title={
+                    <Link to={`/triggers/${encodeURIComponent(trigger.id)}`}>{trigger.id}</Link>
+                  }
+                  meta={
+                    <>
+                      {trigger.cron !== undefined && <span>cron {trigger.cron}</span>}
+                      {trigger.events !== undefined && (
+                        <span>events {trigger.events.join(', ')}</span>
+                      )}
+                      {trigger.capacityAvailable === true && (
+                        <span>when capacity is available</span>
+                      )}
+                      {trigger.contextScope !== undefined && (
+                        <span>context scope {trigger.contextScope}</span>
+                      )}
+                    </>
+                  }
+                />
               ))}
-            </ul>
+            </ItemList>
           )}
-        </Panel>
-        <Panel>
-          <h3>Parents</h3>
+        </Section>
+        <Section title="Parents" description="Workflows that launch this one as a child.">
           {startedBy.parents.length === 0 ? (
             <EmptyState>No workflow launches this one as a child</EmptyState>
           ) : (
-            <ul>
+            <ItemList label="Parents">
               {startedBy.parents.map((parent) => (
-                <li key={parent}>
-                  <Link to={workflowPath(parent)}>{parent}</Link>
-                </li>
+                <ItemRow key={parent} title={<Link to={workflowPath(parent)}>{parent}</Link>} />
               ))}
-            </ul>
+            </ItemList>
           )}
-        </Panel>
-      </section>
-    </>
+        </Section>
+      </TabPanel>
+      <TabPanel id="instances">
+        <SectionHeader title="Recent instances" description="Work items that ran this workflow." />
+        {definition.recentInstances.length === 0 ? (
+          <EmptyState>No instances yet</EmptyState>
+        ) : (
+          <ItemList label="Recent instances">
+            {definition.recentInstances.map((instance) => (
+              <ItemRow
+                key={instance.workflowInstanceId}
+                title={
+                  <Link to={`/work/${encodeURIComponent(instance.workItemKey)}`}>
+                    {instance.workItemKey}
+                  </Link>
+                }
+                actions={<StatusBadge>{instance.status}</StatusBadge>}
+              />
+            ))}
+          </ItemList>
+        )}
+      </TabPanel>
+    </Tabs>
   );
 }

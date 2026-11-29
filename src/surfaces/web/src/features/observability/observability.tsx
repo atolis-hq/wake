@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import {
   ReportWindowId,
   type AnalyticsSummaryResponse,
@@ -17,59 +17,38 @@ import {
   LoadingState,
   PageHeader,
 } from '../../components/primitives.js';
-import { Tile } from '../../components/tile.js';
-import styles from '../features.module.css';
+import {
+  FieldRow,
+  SectionHeader,
+  SelectField,
+  StatRow,
+  TabPanel,
+  Tabs,
+} from '../../components/ui/index.js';
 import reportStyles from './observability.module.css';
 
 export function ObservabilityPage() {
   const [tab, setTab] = useState('reports');
-  const tabs = [
-    ['reports', 'Reports'],
-    ['activity', 'System activity'],
-  ] as const;
-  const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const next =
-      event.key === 'Home'
-        ? 'reports'
-        : event.key === 'End'
-          ? 'activity'
-          : tab === 'reports'
-            ? 'activity'
-            : 'reports';
-    setTab(next);
-    document.getElementById(`analytics-${next}-tab`)?.focus();
-  };
   return (
-    <>
-      <PageHeader />
-      <div className={styles.tabs} role="tablist" aria-label="Analytics sections">
-        {tabs.map(([id, title]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`analytics-${id}-tab`}
-            aria-controls={`analytics-${id}-panel`}
-            aria-selected={tab === id}
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => setTab(id)}
-            onKeyDown={navigate}
-          >
-            {title}
-          </button>
-        ))}
-      </div>
-      <section
-        className={styles.tabPanel}
-        role="tabpanel"
-        id={`analytics-${tab}-panel`}
-        aria-labelledby={`analytics-${tab}-tab`}
-      >
+    <Tabs
+      label="Analytics sections"
+      value={tab}
+      onValueChange={setTab}
+      tabs={[
+        { id: 'reports', label: 'Reports' },
+        { id: 'activity', label: 'System activity' },
+      ]}
+    >
+      <TabPanel id={tab}>
+        {tab === 'reports' && (
+          <PageHeader
+            title="Analytics"
+            description="Run outcomes, cost and system activity over time."
+          />
+        )}
         {tab === 'reports' ? <Reports /> : <SystemActivity />}
-      </section>
-    </>
+      </TabPanel>
+    </Tabs>
   );
 }
 function SystemActivity() {
@@ -81,22 +60,34 @@ function SystemActivity() {
   });
   return (
     <>
-      <Button type="button" variant="secondary" onClick={() => void query.refetch()}>
-        Refresh metrics
-      </Button>
+      <SectionHeader
+        title="System activity"
+        description="Events, work items and runs recorded so far today (UTC). Counts reset at midnight UTC."
+        actions={
+          <Button type="button" variant="secondary" onClick={() => void query.refetch()}>
+            Refresh metrics
+          </Button>
+        }
+      />
       {query.isPending ? (
         <LoadingState label="Loading metrics" />
       ) : query.error ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : (
-        <div className={styles.tiles}>
-          {Object.entries(query.data.data.values).map(([name, value]) => (
-            <Tile key={name} label={name} value={String(value)} />
-          ))}
-        </div>
+        <StatRow
+          stats={Object.entries(query.data.data.values).map(([name, value]) => ({
+            label: metricLabel(name),
+            value: String(value),
+          }))}
+        />
       )}
     </>
   );
+}
+/** "workItems" -> "Work items". */
+function metricLabel(name: string): string {
+  const spaced = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 function Reports() {
   const client = useApiClient();
@@ -119,38 +110,34 @@ function Reports() {
   });
   return (
     <>
-      <div className={reportStyles.controls}>
-        <label>
-          Window{' '}
-          <select
-            value={window}
-            onChange={(event) => {
-              const id = Object.values(ReportWindowId).find((id) => id === event.target.value);
-              if (id !== undefined) setWindow(id);
-            }}
-          >
-            {Object.values(ReportWindowId).map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Report{' '}
-          <select
-            value={reportId ?? ''}
-            onChange={(event) => setSelected(event.target.value)}
-            disabled={catalogue.isPending}
-          >
-            {catalogue.data?.data.map(({ id, title }) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <FieldRow>
+        <SelectField
+          label="Window"
+          value={window}
+          onChange={(event) => {
+            const id = Object.values(ReportWindowId).find((id) => id === event.target.value);
+            if (id !== undefined) setWindow(id);
+          }}
+        >
+          {Object.values(ReportWindowId).map((id) => (
+            <option key={id} value={id}>
+              {id}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Report"
+          value={reportId ?? ''}
+          onChange={(event) => setSelected(event.target.value)}
+          disabled={catalogue.isPending}
+        >
+          {catalogue.data?.data.map(({ id, title }) => (
+            <option key={id} value={id}>
+              {title}
+            </option>
+          ))}
+        </SelectField>
+      </FieldRow>
       {catalogue.isPending ? (
         <LoadingState label="Loading reports" />
       ) : catalogue.error ? (
@@ -204,13 +191,7 @@ function Summary({ data }: { readonly data: AnalyticsSummaryResponse }) {
     ['Corrective activations', data.correctiveActivations.toLocaleString()],
     ['Median end-to-end duration', duration(data.medianEndToEndDurationMs)],
   ];
-  return (
-    <div className={styles.tiles}>
-      {tiles.map(([label, value]) => (
-        <Tile key={label} label={label!} value={value!} />
-      ))}
-    </div>
-  );
+  return <StatRow stats={tiles.map(([label, value]) => ({ label: label!, value: value! }))} />;
 }
 function formatReportValue(value: number, unit?: string): string {
   return unit === 'USD' ? '$' + value.toFixed(4) : value.toLocaleString();
@@ -249,10 +230,10 @@ function OutcomeChart({ data }: { readonly data: TimeSeriesReport }) {
     bar = width / Math.max(1, data.buckets.length);
   return (
     <>
-      <h2>{data.report.title}</h2>
-      <p>
-        {data.window.from} to {data.window.to} (UTC)
-      </p>
+      <SectionHeader
+        title={data.report.title}
+        description={`${data.window.from} to ${data.window.to} (UTC)`}
+      />
       <div className={reportStyles.legend}>
         {data.series.map(({ id, title }, index) => (
           <span key={id}>
@@ -393,30 +374,31 @@ function BreakdownTable({ data }: { readonly data: BreakdownReport }) {
   const dimension = data.dimensions.find(({ id }) => id === selected) ?? data.dimensions[0];
   return (
     <>
-      <h2>{data.report.title}</h2>
-      <p>
-        {data.window.from} to {data.window.to} (UTC)
-      </p>
-      <label>
-        Dimension{' '}
-        <select value={dimension?.id ?? ''} onChange={(event) => setSelected(event.target.value)}>
+      <SectionHeader
+        title={data.report.title}
+        description={`${data.window.from} to ${data.window.to} (UTC)`}
+      />
+      <FieldRow>
+        <SelectField
+          label="Dimension"
+          value={dimension?.id ?? ''}
+          onChange={(event) => setSelected(event.target.value)}
+        >
           {data.dimensions.map(({ id, title }) => (
             <option key={id} value={id}>
               {title}
             </option>
           ))}
-        </select>
-      </label>
-      <label>
-        Metrics{' '}
-        <select
+        </SelectField>
+        <SelectField
+          label="Metrics"
           value={averages ? 'averages' : 'totals'}
           onChange={(event) => setAverages(event.target.value === 'averages')}
         >
           <option value="totals">Totals</option>
           <option value="averages">Average per run</option>
-        </select>
-      </label>
+        </SelectField>
+      </FieldRow>
       {data.total === 0 ? (
         <EmptyState>No runs in this window</EmptyState>
       ) : (
@@ -480,10 +462,10 @@ function DurationTables({ data }: { readonly data: DurationReport }) {
       : `${(value / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} s`;
   return (
     <>
-      <h2>{data.report.title}</h2>
-      <p>
-        {data.window.from} to {data.window.to} (UTC)
-      </p>
+      <SectionHeader
+        title={data.report.title}
+        description={`${data.window.from} to ${data.window.to} (UTC)`}
+      />
       <p>
         Unfinished runs and runs without valid start/finish timestamps are excluded. Counts show
         qualifying runs.

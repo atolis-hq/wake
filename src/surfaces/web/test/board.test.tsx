@@ -833,7 +833,7 @@ describe('board', () => {
       'false',
     );
     expect(window.localStorage.getItem('wake:board:collapsed-swimlanes')).toBe(
-      '["[\\\"workflowName\\\",\\\"delivery\\\"]"]',
+      JSON.stringify([JSON.stringify(['workflowName', 'delivery'])]),
     );
     unmount();
 

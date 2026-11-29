@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TriggerStatus, type TriggerResponse } from '../../api/contracts/index.js';
@@ -45,6 +46,11 @@ function mount(path: string, fetcher: typeof fetch) {
     </QueryClientProvider>,
   );
 }
+/** Quick actions live in the card's overflow menu on the list page. */
+async function choose(action: string, triggerId = 'oversight') {
+  await userEvent.click(await screen.findByRole('button', { name: `Actions for ${triggerId}` }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: action }));
+}
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
@@ -81,14 +87,15 @@ it('navigates from the list, shows events-only scheduling, pauses and refreshes 
       });
     }),
   );
-  const table = await screen.findByRole('table', { name: 'Triggers' });
+  const table = await screen.findByRole('list', { name: 'Triggers' });
   expect(within(table).getByText('enabled')).toBeTruthy();
   expect(within(table).getAllByText('—').length).toBeGreaterThan(0);
-  fireEvent.click(within(table).getByRole('button', { name: 'Pause' }));
+  await choose('Pause');
   await waitFor(() => expect(within(table).getByText('paused')).toBeTruthy());
   expect(commands).toEqual([expect.objectContaining({ idempotencyKey: expect.any(String) })]);
   fireEvent.click(within(table).getByRole('link', { name: 'oversight' }));
-  expect(await screen.findByRole('heading', { name: 'Configuration' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'oversight' })).toBeTruthy();
+  expect(await screen.findByRole('tab', { name: /Overview/ })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
 });
 
@@ -119,16 +126,18 @@ it('retains removed history, links WorkItems and renders actual skip source/time
       },
     ],
   });
-  mount(
-    '/triggers/oversight',
-    vi.fn(async () => json({ data: trigger, meta: { asOf } })),
-  );
+  const fetcher = vi.fn(async () => json({ data: trigger, meta: { asOf } }));
+  mount('/triggers/oversight', fetcher);
   expect(
     await screen.findByText('Definition removed. Recorded invocations remain available.'),
   ).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'work' }).getAttribute('href')).toBe('/work/wk_d29yaw');
-  expect(screen.getByText(/capacity-unavailable at/)).toBeTruthy();
+  expect(screen.getAllByText(/capacity-unavailable/).length).toBeGreaterThan(0);
   expect(screen.getByText(/Pause leaves active invocations running/)).toBeTruthy();
+  cleanup();
+  mount('/triggers/oversight?tab=invocations', fetcher);
+  expect((await screen.findAllByRole('link', { name: 'work' }))[0]!.getAttribute('href')).toBe(
+    '/work/wk_d29yaw',
+  );
 });
 
 it('shows loading and the empty list', async () => {
@@ -170,7 +179,7 @@ it('shows command permission failures without changing status', async () => {
         : json({ data: [entry()], meta: { asOf } }),
     ),
   );
-  fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+  await choose('Pause');
   expect(await screen.findByText('Forbidden')).toBeTruthy();
   expect(screen.getByText('enabled')).toBeTruthy();
 });
@@ -203,9 +212,8 @@ it('retries the original command and key after a racing status refresh', async (
       return json({ data: [trigger], meta: { asOf } });
     }),
   );
-  fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
-  expect(await screen.findByRole('button', { name: 'Resume' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await choose('Pause');
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(commands).toHaveLength(2));
   expect(commands[0]!.url).toContain('/commands/pause');
   expect(commands[1]).toEqual(commands[0]);
@@ -229,7 +237,7 @@ it('edits scope instructions and preserves its draft on a conflicting save', asy
   });
   const requests: unknown[] = [];
   mount(
-    '/triggers/oversight',
+    '/triggers/oversight?tab=instructions',
     vi.fn(async (_input, init) => {
       if (init?.method === 'POST') {
         requests.push(JSON.parse(String(init.body)));
@@ -260,7 +268,7 @@ it('edits scope instructions and preserves its draft on a conflicting save', asy
 
 it('rejects editing a trigger with no explicit scope without inventing one', async () => {
   mount(
-    '/triggers/oversight',
+    '/triggers/oversight?tab=instructions',
     vi.fn(async () => json({ data: entry(), meta: { asOf } })),
   );
   expect(await screen.findByText(/has no explicit contextScope/)).toBeTruthy();
@@ -273,7 +281,7 @@ it('saves operator instructions and renders the refreshed Markdown', async () =>
     operatorInstructions: null,
   });
   mount(
-    '/triggers/oversight',
+    '/triggers/oversight?tab=instructions',
     vi.fn(async (_input, init) => {
       if (init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as {
@@ -319,7 +327,7 @@ it('explains lazy creation and shared scope in the empty editor placeholder', as
     operatorInstructions: null,
   });
   mount(
-    '/triggers/oversight',
+    '/triggers/oversight?tab=instructions',
     vi.fn(async () => json({ data: trigger, meta: { asOf } })),
   );
   expect(await screen.findByText(/No instructions document exists yet/)).toBeTruthy();
@@ -409,7 +417,7 @@ it.each([
       return json({ data: [entry()], meta: { asOf } });
     }),
   );
-  fireEvent.click(await screen.findByRole('button', { name: 'Run now' }));
+  await choose('Run now');
   expect((await screen.findByRole('status')).textContent).toContain(
     triggerOutcome.disposition === 'coalesced' ? 'queued' : triggerOutcome.disposition,
   );
@@ -425,24 +433,18 @@ it.each([
   expect(calls[0]).toContain('/commands/run');
 });
 
-it('explains paused and active manual actions', async () => {
-  mount(
-    '/triggers',
-    vi.fn(async () =>
-      json({
-        data: [
-          entry({ paused: true, status: TriggerStatus.Paused }),
-          entry({ triggerId: 'active', status: TriggerStatus.Running }),
-        ],
-        meta: { asOf },
-      }),
-    ),
-  );
-  const buttons = await screen.findAllByRole('button', { name: 'Run now' });
-  expect((buttons[0] as HTMLButtonElement).disabled).toBe(false);
-  expect((buttons[1] as HTMLButtonElement).disabled).toBe(false);
+it('explains paused and active manual actions on the detail page', async () => {
+  const detail = (overrides: Partial<TriggerResponse>) =>
+    vi.fn(async () => json({ data: entry(overrides), meta: { asOf } }));
+  mount('/triggers/oversight', detail({ paused: true, status: TriggerStatus.Paused }));
+  const paused = await screen.findByRole('button', { name: 'Run now' });
+  expect((paused as HTMLButtonElement).disabled).toBe(false);
   expect(screen.getByText('Automatic runs paused; Run now still works.')).toBeTruthy();
-  expect(screen.getByText('A request will coalesce while this invocation is active.')).toBeTruthy();
+  cleanup();
+  mount('/triggers/oversight', detail({ status: TriggerStatus.Running }));
+  expect(
+    await screen.findByText('A request will coalesce while this invocation is active.'),
+  ).toBeTruthy();
 });
 
 it('retries a failed manual command with the original idempotency key', async () => {
@@ -468,7 +470,7 @@ it('retries a failed manual command with the original idempotency key', async ()
       return json({ data: [entry()], meta: { asOf } });
     }),
   );
-  fireEvent.click(await screen.findByRole('button', { name: 'Run now' }));
+  await choose('Run now');
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
   expect((await screen.findByRole('status')).textContent).toBe('started');
   expect(keys).toHaveLength(2);

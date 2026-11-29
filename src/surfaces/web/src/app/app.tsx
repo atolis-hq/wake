@@ -7,6 +7,7 @@ import { ApiClientContext } from '../api/context.js';
 import { AppShell } from '../components/app-shell.js';
 import { Board } from '../features/board/board.js';
 import { ConfigurationPage } from '../features/configuration/configuration.js';
+import { DesignGallery } from '../features/design/gallery.js';
 import { EventsPage } from '../features/events/events.js';
 import { HealthPage } from '../features/health/health.js';
 import { ObservabilityPage } from '../features/observability/observability.js';
@@ -16,6 +17,12 @@ import { WorkDetail, WorkList } from '../features/work/work.js';
 import { WorkflowDetail, WorkflowsPage } from '../features/workflows/workflows.js';
 
 export function App({ client = new WakeApiClient() }: { readonly client?: WakeApiClient }) {
+  // Dev-only component gallery, reachable without a login (no API calls).
+  if (import.meta.env.DEV && globalThis.location.pathname === '/design') return <DesignGallery />;
+  return <AuthenticatedApp client={client} />;
+}
+
+function AuthenticatedApp({ client }: { readonly client: WakeApiClient }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
