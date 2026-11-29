@@ -381,3 +381,64 @@ it('surfaces commands from provider instances that expose them, skipping those t
     },
   ]);
 });
+
+it('keeps each snapshot coherent through mixed failures and recovery', async () => {
+  let systemDegraded = true;
+  let adapterStatus: 'ok' | 'degraded' | 'unknown' = 'degraded';
+  let sampledAt = '2026-08-17T00:00:00.000Z';
+  const applications = createSurfaceApiApplications(
+    {
+      paths: { wakeRoot: tmpdir() },
+      config: {},
+      activationSchedulerSubscriber: { health: () => undefined },
+      processorRuntime: {
+        processors: [{ consumer: 'projection:work' }],
+        health: async () => [
+          {
+            consumer: 'projection:work',
+            status: systemDegraded ? 'degraded' : 'healthy',
+            checkpoint: 12,
+            consecutiveFailures: systemDegraded ? 1 : 0,
+          },
+        ],
+      },
+      providers: [
+        {
+          adapter: 'github-issues',
+          provider: 'github',
+          health: () => [
+            {
+              scope: 'example/repository',
+              channel: 'read',
+              status: adapterStatus,
+              ...(adapterStatus === 'degraded' ? { detail: 'poll failed' } : {}),
+              successCount: 1,
+              failureCount: adapterStatus === 'degraded' ? 1 : 0,
+            },
+          ],
+        },
+      ],
+    } as unknown as CompositionRoot,
+    () => sampledAt,
+  );
+  for (const [system, adapter] of [
+    [true, 'degraded'],
+    [false, 'degraded'],
+    [true, 'ok'],
+    [false, 'unknown'],
+    [false, 'ok'],
+  ] as const) {
+    systemDegraded = system;
+    adapterStatus = adapter;
+    sampledAt = new Date(Date.parse(sampledAt) + 1000).toISOString();
+    const response = await applications.system.health();
+    expect(response.data.status).toBe(system || adapter === 'degraded' ? 'degraded' : 'ok');
+    expect(response.data.checkedAt).toBe(sampledAt);
+    expect(response.meta.asOf).toBe(sampledAt);
+    expect(response.data.checks?.some((check) => check.status === 'degraded')).toBe(system);
+    expect(response.data.adapters?.[0]?.status).toBe(adapter);
+    expect(response.data.adapters?.[0]?.detail).toBe(
+      adapter === 'degraded' ? 'poll failed' : undefined,
+    );
+  }
+});
