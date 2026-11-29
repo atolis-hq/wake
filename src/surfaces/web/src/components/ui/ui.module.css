@@ -329,7 +329,7 @@
 }
 .dlMore dl {
   display: grid;
-  grid-template-columns: minmax(6rem, auto) 1fr;
+  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
   gap: 0.2rem var(--space-3);
   margin: var(--space-2) 0 0;
 }
@@ -337,6 +337,7 @@
   color: var(--ink-muted);
 }
 .dlMore dd {
+  min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -580,6 +581,10 @@
   display: grid;
   gap: var(--space-3);
   min-width: 0;
+}
+/* Layout display rules must not expose Radix's inactive panels or their tab stops. */
+.tabContent[hidden] {
+  display: none;
 }
 @media (max-width: 48rem) {
   .tabTrigger {

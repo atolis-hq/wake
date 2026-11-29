@@ -39,6 +39,7 @@ export function DataList<Row>({
   const rowMeta = primary.slice(1).filter((column) => column !== statusColumn);
   const folded = columns.filter((column) => column.priority !== 'primary');
   const wide = columns.filter((column) => column.priority !== 'detail');
+  const detail = columns.filter((column) => column.priority === 'detail');
   return (
     <div className={styles.dataList}>
       <div className={styles.dlInner}>
@@ -51,6 +52,7 @@ export function DataList<Row>({
                   {column.label}
                 </th>
               ))}
+              {detail.length > 0 && <th scope="col">Details</th>}
             </tr>
           </thead>
           <tbody>
@@ -61,6 +63,11 @@ export function DataList<Row>({
                     {column.render(row)}
                   </td>
                 ))}
+                {detail.length > 0 && (
+                  <td>
+                    <RowDetails row={row} columns={detail} />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

@@ -58,7 +58,9 @@ export const TabPanel = ({
 }) => (
   <RadixTabs.Content
     value={id}
-    className={[bare ? '' : styles.tabPanel, className].filter(Boolean).join(' ')}
+    className={[styles.tabContent, bare ? '' : styles.tabPanel, className]
+      .filter(Boolean)
+      .join(' ')}
   >
     {children}
   </RadixTabs.Content>

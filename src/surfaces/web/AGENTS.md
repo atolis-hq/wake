@@ -11,4 +11,10 @@ dynamic header descriptions, wrapped JSON, or another hand-written tab bar.
 
 Review desktop and mobile states and update affected tests. The development
 `/design` gallery is a place to demonstrate new shared patterns without a backend.
+Significant changes to layouts, shared components, responsive CSS or interactions
+require a Playwright pass in a real browser at desktop and phone widths. Exercise
+the changed states (including active setup/editing and expanded details), and
+check keyboard focus and hidden content. Add regression assertions for bugs and
+new behaviour; screenshots alone and jsdom tests are insufficient. Report routes,
+viewports, states and commands actually checked, and any checks you could not run.
 Use the verification instructions in the root AGENTS.md before opening a PR.

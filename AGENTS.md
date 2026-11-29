@@ -143,7 +143,8 @@ commands run on the host.
 
 Before changing the web UI, read `src/surfaces/web/DESIGN.md` and the scoped
 `src/surfaces/web/AGENTS.md`. Reuse the shared patterns and check desktop and
-mobile layouts.
+mobile layouts. Significant UI changes require real-browser Playwright checks
+and relevant regression coverage as described in the web design guide.
 
 ## Documentation requirements
 

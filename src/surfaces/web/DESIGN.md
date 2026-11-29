@@ -17,7 +17,8 @@ or a backend; it is illustrative, not exhaustive.
   workflows, triggers, runners and connections. Show distinguishing information
   immediately; put lengthy detail behind a detail link or borderless disclosure.
 - Use `DataList` for longer operational lists. Declare column priorities once;
-  mobile shows the primary information and expands secondary detail. If an item
+  mobile shows the primary information and expands secondary detail. Fields with
+  `detail` priority remain expandable on desktop too. If an item
   already has a useful card, supply `renderCard`: Work items reuse `BoardCard`.
 - Use `DescriptionList` for facts and `ItemList` for simple rows. State belongs at
   the top right via the component's `status` slot, level with the first facts or
@@ -65,3 +66,12 @@ for deterministic edge cases; keep real-data screenshots and credentials out of
 the repository. Add or update gallery examples when introducing shared patterns.
 Run focused surface tests and report the checks actually run. Before a PR use
 `npm run verify:agent`, plus the relevant web/browser tests.
+
+Significant layout, responsive CSS, shared component or interaction changes must
+also run Playwright in a real browser at desktop and phone widths. Cover changed
+states, not just the initial render: active connection setup, editing, expanded
+details, keyboard navigation and hidden panels as applicable. Add browser
+regression assertions for bugs and new behaviour; screenshots and jsdom checks
+alone do not establish responsive or keyboard correctness. Report the routes,
+viewports, states and commands checked, plus any limitations. Use the existing
+`npm run test:web:e2e` suite, or its focused Playwright tests while iterating.
