@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import wakeLogo from '../../../../../assets/wake-logo.svg';
 import { WakeApiClient } from '../api/client.js';
 import { ApiClientContext } from '../api/context.js';
 import { AppShell } from '../components/app-shell.js';
+import { LoadingState } from '../components/primitives.js';
 import { Board } from '../features/board/board.js';
 import { ConfigurationPage } from '../features/configuration/configuration.js';
 import { DesignGallery } from '../features/design/gallery.js';
@@ -15,6 +16,13 @@ import { RunDetail, RunsList } from '../features/runs/runs.js';
 import { TriggerDetail, TriggersList } from '../features/triggers/triggers.js';
 import { WorkDetail, WorkList } from '../features/work/work.js';
 import { WorkflowDetail, WorkflowsPage } from '../features/workflows/workflows.js';
+
+// Loaded on demand so Recharts and the dashboard panels stay out of the main bundle.
+const WorkflowPerformancePreview = lazy(() =>
+  import('../features/analytics-dashboard/workflow-performance.js').then((module) => ({
+    default: module.WorkflowPerformancePreview,
+  })),
+);
 
 export function App({ client = new WakeApiClient() }: { readonly client?: WakeApiClient }) {
   // Dev-only component gallery, reachable without a login (no API calls).
@@ -128,6 +136,14 @@ function AppRoutes() {
         <Route path="/runs" element={<RunsList />} />
         <Route path="/runs/:runId" element={<RunDetail />} />
         <Route path="/observability" element={<ObservabilityPage />} />
+        <Route
+          path="/observability/preview"
+          element={
+            <Suspense fallback={<LoadingState label="Loading preview" />}>
+              <WorkflowPerformancePreview />
+            </Suspense>
+          }
+        />
         <Route
           path="/connections"
           element={<Navigate to="/configuration?tab=connections" replace />}

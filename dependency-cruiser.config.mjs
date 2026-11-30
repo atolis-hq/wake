@@ -1,4 +1,5 @@
 const modules = [
+  'analytics',
   'kernel',
   'connections',
   'artifacts',
@@ -14,6 +15,7 @@ const modules = [
   'bootstrap',
 ];
 const dependencyMap = {
+  analytics: ['kernel', 'activities', 'execution', 'orchestration'],
   kernel: [],
   connections: ['kernel'],
   artifacts: ['kernel', 'work'],
@@ -43,6 +45,7 @@ const dependencyMap = {
     'conversations',
   ],
   surfaces: [
+    'analytics',
     'connections',
     'kernel',
     'artifacts',
@@ -56,6 +59,7 @@ const dependencyMap = {
     'conversations',
   ],
   bootstrap: [
+    'analytics',
     'connections',
     'artifacts',
     'kernel',

@@ -1,0 +1,12 @@
+{
+  "name": "analytics",
+  "kind": "application",
+  "dependencies": ["kernel", "activities", "execution", "orchestration", "eventing"],
+  "publicEntry": "./index.ts",
+  "namespaces": {
+    "events": [],
+    "config": [],
+    "relations": [],
+    "streams": []
+  }
+}

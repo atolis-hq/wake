@@ -27,7 +27,12 @@ export const queryKeys = {
     all: ['events'] as const,
     list: (cursor = '', workItemKey = '') => ['events', 'list', cursor, workItemKey] as const,
   },
-  observability: { metrics: (days: number) => ['observability', 'metrics', days] as const },
+  observability: {
+    metrics: (days: number) => ['observability', 'metrics', days] as const,
+    /** The key lists exactly the parameters the panel's request carries. */
+    dashboardPanel: (panel: string, params: Readonly<Record<string, string | undefined>>) =>
+      ['observability', 'dashboard', 'workflows', panel, params] as const,
+  },
   system: {
     health: ['systemHealth'] as const,
     configuration: ['systemConfiguration'] as const,

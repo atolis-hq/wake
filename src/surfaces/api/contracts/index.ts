@@ -12,6 +12,8 @@ export * from './execution.js';
 
 export * from './observability.js';
 
+export * from './analytics-dashboard.js';
+
 export * from './orchestration.js';
 
 export * from './resources.js';

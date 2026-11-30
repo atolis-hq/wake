@@ -31,3 +31,9 @@
   padding: 0.5rem;
   text-align: right;
 }
+
+.previewLink {
+  align-self: center;
+  color: var(--accent);
+  font-size: var(--text-sm);
+}

@@ -12,6 +12,9 @@ Cross-domain responses nest domains and surfaces do not write state directly.
 `index.ts` is the only public entry. The API exposes live runner usage at
 `GET /api/v1/runners/usage` and `POST /api/v1/runners/usage/commands/refresh`
 through the optional `runnerUsage` application; readings are not events.
+`GET /api/v1/observability/dashboards/workflows` exposes the Workflow review preview
+through the optional `observability.dashboards` application. Validated optional
+`panel` selects an independent typed product; contract exports are browser safe.
 ## Configuration
 Owns `surfaces`.
 ## Relations and events

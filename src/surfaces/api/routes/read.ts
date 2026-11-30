@@ -1,5 +1,6 @@
 import { ReportWindowId } from '../../../kernel/index.js';
 import type { ApiHttpResponse } from '../http-server.js';
+import { readWorkflowDashboard } from './analytics-dashboard.js';
 import type { ApiApplications, CollectionQuery } from './applications.js';
 import { collection, parseCollectionQuery } from './pagination.js';
 import {
@@ -24,6 +25,12 @@ const collectionRoutes = new Map<string, ReadonlySet<string>>([
   ['/api/v1/board', new Set(['cursor', 'limit'])],
 ]);
 
+const reportRoutes = new Set([
+  '/api/v1/observability/reports',
+  '/api/v1/observability/summary',
+  '/api/v1/observability/dashboards/workflows',
+]);
+
 export async function dispatchRead(
   applications: ApiApplications,
   method: string,
@@ -31,11 +38,7 @@ export async function dispatchRead(
   signal?: AbortSignal,
 ): Promise<ApiHttpResponse | undefined> {
   if (method !== 'GET' && method !== 'HEAD') return undefined;
-  if (
-    url.pathname === '/api/v1/observability/reports' ||
-    url.pathname === '/api/v1/observability/summary'
-  )
-    return readReports(applications, url, signal);
+  if (reportRoutes.has(url.pathname)) return readReports(applications, url, signal);
   if (url.pathname === '/api/v1/triggers') return noQuery(url, () => readTriggers(applications));
   const resource = await readSingleton(applications, url);
   if (resource !== undefined) return resource;
@@ -259,6 +262,8 @@ async function readReports(
   url: URL,
   signal?: AbortSignal,
 ): Promise<ApiHttpResponse> {
+  if (url.pathname === '/api/v1/observability/dashboards/workflows')
+    return readWorkflowDashboard(applications, url, signal);
   const reports = applications.observability.reports;
   if (reports === undefined) return unavailable('reports');
   const summary = url.pathname.endsWith('/summary');
