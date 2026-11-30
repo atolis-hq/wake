@@ -1,3 +1,9 @@
+import type {
+  DashboardPanelId,
+  DashboardResolution,
+  DashboardResourceMetric,
+  DashboardWindowId,
+} from '../../../api/contracts/analytics-dashboard.js';
 import type { AnalyticsReportWindowId, WakeProblemDetails } from '../../../api/contracts/index.js';
 import type {
   RunResolutionStatusValue,
@@ -8,6 +14,7 @@ import {
   decodeConnections,
   decodeSetupSession,
 } from './connection-decoders.js';
+import { decodeDashboardPanel } from './dashboard-decoders.js';
 import { object } from './decoder-primitives.js';
 import {
   collectionDecoder,
@@ -39,6 +46,15 @@ import {
 import { decodeOrphanedInstructions, decodeTrigger, decodeTriggers } from './trigger-decoders.js';
 import { decodeRunnerUsage } from './usage-decoders.js';
 import { decodeWorkflowDetail, decodeWorkflowSummaries } from './workflow-catalogue-decoders.js';
+
+/** Each panel sends only the parameters it depends on, so unrelated controls do not refetch it. */
+export interface DashboardPanelQuery {
+  readonly window: DashboardWindowId;
+  readonly to?: string | undefined;
+  readonly workflow?: string | undefined;
+  readonly resolution?: DashboardResolution | undefined;
+  readonly resource?: DashboardResourceMetric | undefined;
+}
 
 export class ApiProblem extends Error {
   constructor(readonly problem: WakeProblemDetails) {
@@ -335,6 +351,18 @@ export class WakeApiClient {
       this.get(
         '/observability/summary' + query({ window }),
         resourceDecoder(decodeSummary),
+        signal,
+      ),
+    /** Review-preview dashboard panel; reads maintained analytics data only. */
+    workflowDashboardPanel: <Panel extends DashboardPanelId>(
+      panel: Panel,
+      { window, to, resolution, workflow, resource }: DashboardPanelQuery,
+      signal?: AbortSignal,
+    ) =>
+      this.get(
+        '/observability/dashboards/workflows' +
+          query({ panel, window, to, resolution, workflow, resource }),
+        resourceDecoder(decodeDashboardPanel(panel)),
         signal,
       ),
     metrics: (days = 7, signal?: AbortSignal) =>

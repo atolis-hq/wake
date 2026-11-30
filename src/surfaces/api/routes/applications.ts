@@ -2,6 +2,11 @@ import type { ConnectionSetupService } from '../../../connections/index.js';
 import type { RunnerUsageService, RunStatus } from '../../../execution/index.js';
 import type { AnalyticsReport, ReportDescriptor, ReportWindowId } from '../../../kernel/index.js';
 import type {
+  WorkflowDashboardPanelResponse,
+  WorkflowDashboardQuery,
+  WorkflowDashboardResponse,
+} from '../contracts/analytics-dashboard.js';
+import type {
   ApiCommandResult,
   AuditEventResponse,
   BoardCardResponse,
@@ -162,6 +167,12 @@ export interface ApiApplications {
     list(query: CollectionQuery): Promise<ApiCollectionPage<AuditEventResponse>>;
   };
   readonly observability: {
+    readonly dashboards?: {
+      ready(): Promise<boolean>;
+      workflows(
+        query: WorkflowDashboardQuery,
+      ): Promise<ApiResourceResult<WorkflowDashboardResponse | WorkflowDashboardPanelResponse>>;
+    };
     readonly reports?: {
       ready?(id?: string): Promise<boolean>;
       catalogue(): readonly ReportDescriptor[];

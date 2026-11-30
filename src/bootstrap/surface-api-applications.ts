@@ -20,6 +20,7 @@ import {
   type ApiSystemApplications,
   type AuditEventResponse,
 } from '../surfaces/index.js';
+import { createAnalyticsDashboard } from './analytics-dashboard.js';
 import { analyticsProjection, type AnalyticsProjectionView } from './analytics-projection.js';
 import { createAnalyticsReports } from './analytics-reports.js';
 import {
@@ -334,6 +335,7 @@ async function recentEvents(
 
 function createObservabilityApplications(root: CompositionRoot, now: () => string) {
   return {
+    dashboards: createAnalyticsDashboard(root, now),
     reports: createAnalyticsReports(
       root.projections,
       now,

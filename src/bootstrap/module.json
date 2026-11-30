@@ -15,7 +15,8 @@
     "control-plane",
     "integrations",
     "surfaces",
-    "connections"
+    "connections",
+    "analytics"
   ],
   "publicEntry": "./index.ts",
   "namespaces": {

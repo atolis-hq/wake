@@ -93,8 +93,10 @@ rules change for correctness; do not silently reinterpret the existing API.
 - Resource units are **Tokens**, **Reported USD**, and **Run effort** (summed run
   duration). Delivery defaults to Tokens; Workflow performance to Run effort;
   Usage to Tokens. On a per-run chart, label Run effort as **Run duration**.
-  Use separate axes/charts when units differ, never a dual-axis overlay of USD,
-  tokens, time and percentages.
+  Keep USD, tokens and time on separate charts. The reviewed W1 exception combines
+  outcome counts with a failure-rate line: counts use the left axis, rate uses a
+  clearly labelled fixed 0–100% right axis. Do not generalize this exception to
+  overlays of unrelated resource measures.
 - Manual refresh and the existing observability refresh policy refresh the
   active tab. Cancel superseded requests; do not fetch/render every tab. Show
   refresh/freshness state without blanking usable previous results.
@@ -215,6 +217,11 @@ Use shared Wake components/tokens and follow the
 [web design guide](../../src/surfaces/web/DESIGN.md). Install a compatible pinned
 release during implementation and record the web bundle change. Do not add an
 image-generation workflow or a general dashboard builder.
+
+Keep charts clean and minimal: restrained colours, light and sparse axes/grid
+lines, simple human labels, and generous space. Avoid technical-looking chart
+chrome. Keep essential coverage visible, with detailed definitions and secondary
+figures in tooltips, data tables or disclosures rather than dense chart captions.
 
 Use direct-labelled lines or stable legends, consistent categories, zero-based
 bar axes, linear/step lines without smoothing that invents observations, and
@@ -400,11 +407,13 @@ automatically unhealthy.
   failure; distinguish it from a runner/execution failure in breakdowns.
 - **Source:** Existing Run views joined to execution workflow; activity outcomes
   are in `RunView.outcome`, including non-agent executions.
-- **Visualization:** Stacked outcome-count columns and a separate failure-rate
-  line below with the same time axis. Success/Done/rejection rates are available
+- **Visualization:** Stacked outcome-count columns with a failure-rate line on
+  the same time axis, as requested during the working-preview review. Counts use
+  the left axis; the rate has a labelled fixed 0–100% right axis and uses the
+  same failure colour as the failed bars. Success/Done/rejection rates are available
   through the rate selector, default Failure. Rate tooltips show numerator, denominator
   and excluded count. Legend/table gives every outcome even if minor categories
-  are visually grouped as Other. Selecting a workflow scopes both charts.
+  are visually grouped as Other. Selecting a workflow scopes every series in the chart.
 - **Interpretation:** Recent start cohorts can be unresolved; show evaluated /
   total alongside rates. The failure count can fall relative to the old report,
   because rejected results now appear separately. Preserve legacy API behavior;
@@ -542,7 +551,12 @@ necessarily the dashboard's broader preparation-start Run count.
 
 For the active dashboard, materialize each required maintained Run/workflow
 namespace once, build identity/group lookup maps, then process cancellable,
-yielding in-memory batches for all its panels. `ProjectionStore.list(namespace)`
+yielding in-memory batches for each independently requested panel. Share the
+materialized population across panel requests using one captured absolute end
+time and a small, bounded, short-lived cache; cache extracted views rather than
+projection wrappers retaining event arrays. Each panel computes only its product.
+One slow or failed panel must not hold the other panels' data or rendering.
+`ProjectionStore.list(namespace)`
 currently materializes a whole namespace; it has no paging/cancellation port.
 Do not describe this as bounded storage reads or promise cancellation of an
 in-progress list call. Avoid one full scan per chart or one query per delivered
@@ -553,8 +567,17 @@ measurement shows a query bottleneck. Support request cancellation and yield
 between batches as existing reports do.
 
 Keep existing report IDs/response semantics and metrics endpoint compatible.
-Introduce an additive typed dashboard API under observability, with one request
-per active tab: `GET /api/v1/observability/dashboards/{delivery|workflows|usage}`.
+Introduce an additive typed dashboard API under observability:
+`GET /api/v1/observability/dashboards/{delivery|workflows|usage}`. Panels lazy-load
+both components and data independently, with separate query keys, loading and
+retry boundaries; a tab-wide monolithic request is not the UI dependency.
+For the Workflow review preview, optional `panel=summary|outcomes|resources|stages`
+returns a discriminated product with shared window/filter context and only that
+product's fields. Omitting `panel` may retain a full response for reconciliation.
+All panels in a refresh use the same captured absolute `to`. Shared storage I/O
+must not inherit one consumer's AbortSignal; failed materialization must be
+retryable. Bound snapshot retention explicitly (the preview uses two populations
+for five seconds) without durable cubes or new projections.
 Accept `window=1d|7d|30d`, absolute `to`, `resolution=auto|detailed`, workflow,
 resource unit and relevant dimension/context filters. Permit up to four repeated
 `compareWorkflow` parameters for chart series within the selected population;

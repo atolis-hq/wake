@@ -1,5 +1,13 @@
 import type { ActivityOutcomeKind } from '../../../activities/index.js';
 import type {
+  DashboardOutcome,
+  DashboardPanelId,
+  DashboardResolution,
+  DashboardResourceMetric,
+  DashboardTokenCategory,
+  DashboardWindowId,
+} from '../../../analytics/index.js';
+import type {
   ManualTriggerDisposition,
   TriggerRequestDisposition,
   TriggerSkipReason,
@@ -158,3 +166,53 @@ export function isAmbiguityResolutionBlockReasonValue(reason: string | undefined
     (reason !== undefined && /^run-ambiguous-after-\d+-attempts$/.test(reason))
   );
 }
+
+// Browser transport vocabularies are value copies with type-only Analytics dependencies.
+export const DashboardWindowValue: typeof DashboardWindowId = defineClosedVocabulary({
+  Day: '1d',
+  Week: '7d',
+  Month: '30d',
+} as const);
+
+export const DashboardResolutionValue: typeof DashboardResolution = defineClosedVocabulary({
+  Auto: 'auto',
+  Detailed: 'detailed',
+} as const);
+
+export const DashboardResourceValue: typeof DashboardResourceMetric = {
+  Tokens: 'tokens',
+  Usd: 'usd',
+  Duration: 'duration',
+} as const;
+
+export const DashboardPanelValue: typeof DashboardPanelId = {
+  Summary: 'summary',
+  Outcomes: 'outcomes',
+  Resources: 'resources',
+  Stages: 'stages',
+} as const;
+
+const dashboardOutputCategoryShape = { output: true };
+
+export const DashboardTokenCategoryValue: typeof DashboardTokenCategory = {
+  Input: 'input',
+  Output: Object.keys(
+    dashboardOutputCategoryShape,
+  )[0]! as keyof typeof dashboardOutputCategoryShape,
+  CacheRead: 'cacheRead',
+  CacheWrite: 'cacheWrite',
+} as const;
+
+export const DashboardOutcomeValue: typeof DashboardOutcome = {
+  Done: 'Done',
+  Integrated: 'Integrated',
+  ExecutionFailed: 'Execution failed',
+  ActivityFailed: 'Activity failed',
+  Rejected: 'Rejected',
+  Blocked: 'Blocked',
+  Waiting: 'Waiting',
+  Active: 'Active',
+  Cancelled: 'Cancelled',
+  Ambiguous: 'Ambiguous',
+  Other: 'Other',
+} as const;

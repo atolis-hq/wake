@@ -1,0 +1,21 @@
+/** Browser-safe transport types for the Workflow performance review preview. */
+export type {
+  DashboardAggregate,
+  DashboardBucket,
+  DashboardMeasurement,
+  DashboardOutcome,
+  DashboardOutcomeBucket,
+  DashboardOutcomeStatistics,
+  DashboardPanelId,
+  DashboardResolution,
+  DashboardResourceBucket,
+  DashboardResourceMetric,
+  DashboardStageRow,
+  DashboardSummary,
+  DashboardTokenMeasurement,
+  DashboardWindowId,
+  WorkflowDashboardContext,
+  WorkflowDashboardPanelResponse,
+  WorkflowDashboardQuery,
+  WorkflowDashboardResponse,
+} from '../../../analytics/index.js';

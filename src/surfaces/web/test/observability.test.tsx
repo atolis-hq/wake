@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it } from 'vitest';
 import { WakeApiClient } from '../src/api/client.js';
 import { ApiClientContext } from '../src/api/context.js';
@@ -37,13 +38,15 @@ const json = (data: unknown) =>
 function mount(fetcher: typeof fetch) {
   const client = new WakeApiClient(fetcher);
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <ApiClientContext.Provider value={client}>
-        <ObservabilityPage />
-      </ApiClientContext.Provider>
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ApiClientContext.Provider value={client}>
+          <ObservabilityPage />
+        </ApiClientContext.Provider>
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 afterEach(cleanup);
@@ -576,4 +579,11 @@ it('labels window totals separately from the maximum stacked bucket', async () =
     ['2', '1'],
     ['1', '1'],
   ]);
+});
+
+it('links to the Workflow performance preview without changing the default reports', async () => {
+  mount(async () => json(definitions));
+  const link = await screen.findByRole('link', { name: /Workflow performance dashboard/ });
+  expect(link.getAttribute('href')).toBe('/observability/preview');
+  expect(screen.getByRole('tab', { name: 'Reports' }).getAttribute('aria-selected')).toBe('true');
 });

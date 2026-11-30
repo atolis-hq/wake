@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import {
   ReportWindowId,
   type AnalyticsSummaryResponse,
@@ -44,6 +45,11 @@ export function ObservabilityPage() {
           <PageHeader
             title="Analytics"
             description="Run outcomes, cost and system activity over time."
+            actions={
+              <Link className={reportStyles.previewLink} to="/observability/preview">
+                Preview: Workflow performance dashboard
+              </Link>
+            }
           />
         )}
         {tab === 'reports' ? <Reports /> : <SystemActivity />}

@@ -13,7 +13,8 @@
     "control-plane",
     "integrations",
     "conversations",
-    "connections"
+    "connections",
+    "analytics"
   ],
   "publicEntry": "./index.ts",
   "namespaces": {

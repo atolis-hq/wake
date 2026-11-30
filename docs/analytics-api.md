@@ -194,3 +194,79 @@ model query uses a new composition restored from persisted files without catch-u
 summary and report cold measurements use independent stores. Warm is the immediately
 following identical request. The measurement excludes fixture generation, startup
 journal-index recovery, and background maintenance, and reports request wall time.
+
+
+## Workflow dashboard review preview
+
+`GET /api/v1/observability/dashboards/workflows` is additive; the legacy reports
+above retain their definitions. This preview implements W1 outcomes, W3 resource
+trends and a representative W2 workflow/stage/activity table. It does not implement
+Delivery, Usage, operational snapshots, additional attempts, comparisons or the
+other W2 dimensions.
+
+The query accepts `window=1d|7d|30d` (default `7d`), `to` (absolute UTC RFC 3339
+instant ending in Z, default now), `resolution=auto|detailed` (default `auto`),
+`workflow` (executing workflow name, omitted for all), `resource=tokens|usd|duration`
+(default `duration`), and optional `panel=summary|outcomes|resources|stages`.
+Unknown, repeated or malformed parameters return HTTP 422 `invalid-query` with
+field `violations`. Readiness failure returns HTTP 503 `analytics-not-ready`.
+
+Panels have independent requests, loading, cancellation and retry. Capture one
+absolute `to` per tab refresh and share it across all panel query keys. Each
+response has `{data,meta}`; `data.panel` discriminates `WorkflowDashboardPanelResponse`:
+
+- `summary`: counts/rates plus the duration measurement; no buckets or stages.
+- `outcomes`: count/rate buckets; no resource measurements or stage grouping.
+- `resources`: token, Reported USD and duration measurement buckets; no outcomes.
+- `stages`: rows scoped by executing workflow, stage and activity.
+
+Each product includes resolved `window` bounds and `bucketMs`, selected `filters`,
+and sorted available `workflows` from the unfiltered start cohort. Missing workflow
+associations remain null in grouped rows. Omitting `panel` returns the full
+`WorkflowDashboardResponse` for reconciliation. Public transport types are in
+`src/surfaces/api/contracts/analytics-dashboard.ts`; browser-safe choice values
+are in `transport-values.ts`.
+
+Windows roll back 24, 168 and 720 hours and include today. Auto buckets are
+1 hour / 6 hours / 1 day; detailed buckets are 15 minutes / 1 hour / 6 hours.
+UTC-aligned first and last buckets are clipped to the window, labelled `partial`,
+and every series has fewer than 200 buckets. Cohorts select preparation
+`startedAt` in `[from,to)` with latest maintained outcomes/usage. This is a rolling
+start cohort, not a historical outcome snapshot.
+
+All eleven outcomes are returned, including zero counts: Done, Integrated,
+Execution failed, Activity failed, Rejected, Blocked, Waiting, Active, Cancelled,
+Ambiguous and Other. Execution status takes priority; succeeded transport uses
+the explicit activity-outcome allowlist. Custom outcomes remain Other.
+Evaluated = Done + Integrated + both failures + Rejected + Blocked + Waiting.
+Failure rate = both failures / evaluated; Success = (Done + Integrated) / evaluated;
+strict Done = Done / evaluated. Rejection rate uses Rejected divided by recognized
+succeeded-transport outcomes (evaluated minus Execution failed). Rates are fractions
+and null when their own denominator is zero. Excluded counts remain visible.
+
+Measurements contain nullable `total`, `mean`, `median`, nearest-rank `p90`, and
+independent contributing/eligible/missing/invalid/not-applicable counts. Missing,
+null, nonnumeric, non-finite and negative observations are excluded; explicit zero
+contributes. Empty sums are null, while genuine run counts are zero. Tokens sum
+present valid retained normalized input/output/cache-read/cache-write counters;
+category measurements and partial counts expose coverage. This is a reported
+subtotal, not reconstructed billing or original provider-field presence. Known
+non-agent executions without token/USD observations are not applicable for that
+measure; unknown execution kinds remain eligible. Activity descriptors reflect
+current registration, not a historical execution-kind snapshot. Reported USD uses
+retained `costUsd` only. Duration is terminal `finishedAt - startedAt` in milliseconds,
+including preparation; active runs are not applicable and bad/missing finishes are
+excluded. Every stage row and resource bucket has independent denominators.
+
+Bootstrap materializes execution and workflow namespaces once per shared snapshot.
+An API-instance cache retains at most two extracted Run/workflow-view populations
+for five seconds, keyed by normalized absolute `to`; it retains no event-array
+wrappers and no durable aggregates. Failed materialization is evicted for retry.
+A panel's cancellation releases its waiter and scan without cancelling shared
+storage I/O. Storage `list` itself is neither paged nor cancellable; extraction
+and query loops yield in-memory batches. No request reads the journal or catches
+up producers/projections. Metadata/readiness use the execution, orchestration and
+operator-analytics checkpoints only, preserving the existing bounded-lag policy.
+Completion/delivery rebuilds do not block this preview. Cache expiry or a later
+refresh can observe updated outcomes; metadata is background progress, not a
+transactionally frozen historical snapshot.
