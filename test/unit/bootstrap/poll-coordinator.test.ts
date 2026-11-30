@@ -421,7 +421,9 @@ it('does not spin or chain after a contended immediate episode', async () => {
     await lock.release();
   }
   await polls.poll(provider, signal);
-  expect(poll).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), {});
+  expect(poll).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), {
+    publish: expect.any(Function),
+  });
 });
 
 it('retains a notification racing with persistence completion of each attempt', async () => {

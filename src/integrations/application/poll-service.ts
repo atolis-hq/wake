@@ -24,24 +24,50 @@ export class PollService {
     options?: { readonly bypassInterval?: boolean },
   ): Promise<PollResult> {
     const adapter = this.instance.adapter;
-    const drafts = await this.instance.source.poll(signal, options);
     let appended = 0;
     let failed = 0;
     // The stream grows without bound: re-reading it per draft or per poll makes
     // a poll cost history, which outlives its deadline.
     const ledger = (this.ledger ??= new StreamLedger(this.journal, integrationStream(adapter)));
-    for (const draft of drafts) {
-      // A run past its deadline may be leaked; it must not persist or advance state.
-      if (signal.aborted) return { appended, failed: failed + 1, fresh: false };
-      try {
-        if (!this.instance.eventTypes.includes(draft.eventType))
-          throw new Error(`Provider ${adapter} emitted an unknown event type`);
-        if (await ledger.append(draft)) appended += 1;
-      } catch (error) {
-        failed += 1;
-        ledger.invalidate();
-        console.error(`Polling ${adapter} could not persist ${draft.eventId}`, error);
+    const persist = async (
+      drafts: readonly EventData[],
+      stopOnFailure = false,
+    ): Promise<boolean> => {
+      const failuresBefore = failed;
+      for (const draft of drafts) {
+        // A run past its deadline may be leaked; it must not persist or advance state.
+        if (signal.aborted) {
+          failed += 1;
+          return false;
+        }
+        try {
+          if (!this.instance.eventTypes.includes(draft.eventType))
+            throw new Error(`Provider ${adapter} emitted an unknown event type`);
+          if (await ledger.append(draft, signal)) appended += 1;
+        } catch (error) {
+          failed += 1;
+          ledger.invalidate();
+          console.error(`Polling ${adapter} could not persist ${draft.eventId}`, error);
+          if (stopOnFailure) return false;
+        }
       }
+      return failed === failuresBefore && !signal.aborted;
+    };
+    // Repository producers may finish together; the stream ledger has one writer.
+    let writes = Promise.resolve(true);
+    const publish = (drafts: readonly EventData[]) => {
+      // A failed observation must not be overtaken by dependent comments in its batch.
+      writes = writes.then(() => persist(drafts, true));
+      return writes;
+    };
+    try {
+      const drafts = await this.instance.source.poll(signal, { ...options, publish });
+      await writes;
+      await persist(drafts);
+    } catch (error) {
+      await writes;
+      if (!signal.aborted) throw error;
+      if (failed === 0) failed += 1;
     }
     if (failed === 0 && !signal.aborted) await this.instance.source.markPollPersisted?.();
     return {
@@ -70,8 +96,9 @@ class StreamLedger {
   }
 
   /** Returns false when the event is already in the stream. */
-  async append(draft: EventData): Promise<boolean> {
+  async append(draft: EventData, signal: AbortSignal): Promise<boolean> {
     this.known ??= await this.load();
+    signal.throwIfAborted();
     if (this.known.ids.has(draft.eventId)) return false;
     try {
       await this.journal.appendToStream(this.stream, this.known.sequence, [draft]);
@@ -79,6 +106,7 @@ class StreamLedger {
       // Another writer moved the stream; reload once and re-check the draft.
       if (!(error instanceof WrongExpectedSequenceError)) throw error;
       this.known = await this.load();
+      signal.throwIfAborted();
       if (this.known.ids.has(draft.eventId)) return false;
       await this.journal.appendToStream(this.stream, this.known.sequence, [draft]);
     }

@@ -3,6 +3,7 @@ import { InMemoryEventJournal } from '@atolis-hq/eventing/memory';
 import { expect, it, vi } from 'vitest';
 import { PollService } from '../../../src/integrations/application/poll-service.js';
 import { adapterId } from '../../../src/integrations/contracts/identifiers.js';
+import type { ExternalEventSource } from '../../../src/integrations/contracts/intake.js';
 import { integrationStream } from '../../../src/integrations/contracts/streams.js';
 import { FakeClock } from '../../e2e/support/world.js';
 
@@ -125,10 +126,7 @@ it('reads the stream once across polls and still dedupes a concurrent writer', a
   expect(ids).toEqual(['one', 'two', 'three', 'four']);
 });
 
-function provider(source: {
-  readonly poll: () => Promise<readonly ReturnType<typeof draft>[]>;
-  readonly markPollPersisted: () => Promise<void>;
-}) {
+function provider(source: ExternalEventSource) {
   return {
     adapter: 'github',
     eventTypes: ['integration.github.work-observed'],
@@ -148,3 +146,116 @@ function draft(eventId = 'github:issue:owner/repo#1:revision') {
     payload: { externalKey: 'owner/repo#1' },
   });
 }
+
+it('acknowledges concurrent batches only after serialized durable writes', async () => {
+  const journal = new InMemoryEventJournal(new FakeClock());
+  const append = journal.appendToStream.bind(journal);
+  let active = 0;
+  let maximum = 0;
+  journal.appendToStream = async (...args) => {
+    active += 1;
+    maximum = Math.max(maximum, active);
+    try {
+      return await append(...args);
+    } finally {
+      active -= 1;
+    }
+  };
+  let acknowledgements: boolean[] = [];
+  let durableAtAcknowledgement = 0;
+  const service = new PollService(
+    journal,
+    provider({
+      async poll(_signal, options) {
+        acknowledgements = await Promise.all([
+          options!.publish!([draft('one'), draft('two')]),
+          options!.publish!([draft('two'), draft('three')]),
+        ]);
+        durableAtAcknowledgement = (await journal.readAll(0)).length;
+        return [];
+      },
+      async markPollPersisted() {},
+    }),
+  );
+  expect(await service.pollOnce(new AbortController().signal)).toEqual({
+    appended: 3,
+    failed: 0,
+    fresh: true,
+  });
+  expect(acknowledgements).toEqual([true, true]);
+  expect(durableAtAcknowledgement).toBe(3);
+  expect(maximum).toBe(1);
+});
+
+it('does not persist a batch whose ledger read outlives cancellation', async () => {
+  const journal = new InMemoryEventJournal(new FakeClock());
+  const read = journal.readStream.bind(journal);
+  const controller = new AbortController();
+  journal.readStream = async (...args) => {
+    controller.abort();
+    return read(...args);
+  };
+  let acknowledged: boolean | undefined;
+  let committed = false;
+  const service = new PollService(
+    journal,
+    provider({
+      async poll(_signal, options) {
+        acknowledged = await options!.publish!([draft()]);
+        return [];
+      },
+      async markPollPersisted() {
+        committed = true;
+      },
+    }),
+  );
+  expect((await service.pollOnce(controller.signal)).fresh).toBe(false);
+  expect(acknowledged).toBe(false);
+  expect(committed).toBe(false);
+  expect(await journal.readAll(0)).toHaveLength(0);
+});
+
+it('withholds dependent incremental evidence after a failed write and replays it in order', async () => {
+  const journal = new InMemoryEventJournal(new FakeClock());
+  const append = journal.appendToStream.bind(journal);
+  let fail = true;
+  journal.appendToStream = async (...args) => {
+    if (fail && args[2][0]?.eventId === 'two') throw new Error('disk unavailable');
+    return append(...args);
+  };
+  let acknowledged: boolean | undefined;
+  let committed = 0;
+  const service = new PollService(
+    journal,
+    provider({
+      async poll(_signal, options) {
+        acknowledged = await options!.publish!([draft('one'), draft('two'), draft('three')]);
+        return [];
+      },
+      async markPollPersisted() {
+        committed += 1;
+      },
+    }),
+  );
+  expect(await service.pollOnce(new AbortController().signal)).toEqual({
+    appended: 1,
+    failed: 1,
+    fresh: false,
+  });
+  expect(acknowledged).toBe(false);
+  expect(committed).toBe(0);
+  expect((await journal.readAll(0)).map(({ event }) => event.eventId)).toEqual(['one']);
+  fail = false;
+  expect(await service.pollOnce(new AbortController().signal)).toEqual({
+    appended: 2,
+    failed: 0,
+    fresh: true,
+  });
+  expect(acknowledged).toBe(true);
+  expect(committed).toBe(1);
+  expect((await journal.readAll(0)).map(({ event }) => event.eventId)).toEqual([
+    'one',
+    'two',
+    'three',
+  ]);
+});
