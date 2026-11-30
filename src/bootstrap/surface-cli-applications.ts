@@ -230,6 +230,8 @@ export function createSurfaceCliApplications(
     },
     start: {
       async run(signal, budget) {
+        if (signal.aborted) root.closePolling();
+        else signal.addEventListener('abort', () => root.closePolling(), { once: true });
         warmViews(root);
         const listening = root.config.surfaces.web.enabled || root.config.surfaces.api.enabled;
         if (root.config.surfaces.web.enabled) await startHttp({}, true);
@@ -247,12 +249,16 @@ export function createSurfaceCliApplications(
           activationSchedulerSubscriber: root.activationSchedulerSubscriber,
           intakeResident,
           runnerResident,
-          close: () => closeResidentRuntime(root.execution, () => closeAll(servers)),
+          close: () => {
+            root.closePolling();
+            return closeResidentRuntime(root.execution, () => closeAll(servers));
+          },
         });
       },
     },
     stop: {
       stop: async () => {
+        root.closePolling();
         await waitForActiveRuns({
           activeRunIds: () => activeExecutionRunIds(root),
           sleep: async (milliseconds) =>
@@ -564,7 +570,10 @@ function createHttpStarter(
       webhookReceiver: createProviderWebhookReceiver(root.providers, root.requestImmediatePoll),
       ...(assets === undefined ? {} : { assets }),
     });
-    server.addHook('preClose', () => connectionSetup(root).close());
+    server.addHook('preClose', async () => {
+      root.closePolling();
+      await connectionSetup(root).close();
+    });
     servers.add(server);
     try {
       await server.listen({

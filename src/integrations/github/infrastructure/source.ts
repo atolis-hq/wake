@@ -62,8 +62,11 @@ export function createGitHubSource(
   // In-memory only: an extra real poll after a process restart is harmless,
   // the same tradeoff already made for lastEventIds above.
   let lastPolledAt: number | undefined;
+  let readCompleted = false;
   return {
+    pollReadCompleted: () => readCompleted,
     async poll(signal, options) {
+      readCompleted = false;
       // Uncommitted cursors belong only to the attempt that produced them.
       pendingWatermarks.clear();
       pendingSignal = undefined;
@@ -96,17 +99,14 @@ export function createGitHubSource(
       );
       // Journal reads can outlive the deadline too; never publish leaked cursors.
       signal.throwIfAborted();
+      readCompleted = perRepository.every((result) => result.complete);
       pendingSignal = signal;
       for (const result of perRepository)
         if (result.watermark !== undefined)
           pendingWatermarks.set(result.repository, result.watermark);
-      return drafts.filter((draft) => {
-        if (draft.eventType !== GitHubEventType.WorkObserved) return true;
-        if (draft.payload.kind === 'pull-request' && state?.journal !== undefined) return true;
-        const prior = lastEventIds.get(draft.payload.externalKey);
-        lastEventIds.set(draft.payload.externalKey, draft.eventId);
-        return prior !== draft.eventId;
-      });
+      return drafts.filter((draft) =>
+        keepObservation(draft, lastEventIds, state?.journal !== undefined),
+      );
     },
     async markPollPersisted() {
       if (state?.checkpoints === undefined || pendingSignal?.aborted === true) return;
@@ -209,16 +209,15 @@ async function pollRepository(input: {
     issueCommentEventsFor(context, [...issues, ...pullRequestPayloads], since),
   ]);
   signal.throwIfAborted();
-  health.recordPoll(
-    context.repository,
-    pollCompletion(issuesResult, pullRequestsResult, config.polling.maxPerRepo, {
-      pullRequests,
-      reviews,
-      reviewComments,
-      issueComments,
-    }),
-  );
+  const completion = pollCompletion(issuesResult, pullRequestsResult, config.polling.maxPerRepo, {
+    pullRequests,
+    reviews,
+    reviewComments,
+    issueComments,
+  });
+  health.recordPoll(context.repository, completion);
   return {
+    complete: Object.values(completion).every((query) => query.complete),
     repository: context.repository,
     watermark: completedProviderWatermark({
       previous: input.watermark,
@@ -303,4 +302,16 @@ function isFulfilled<Value>(
   result: PromiseSettledResult<Value>,
 ): result is PromiseFulfilledResult<Value> {
   return 'value' in result;
+}
+
+function keepObservation(
+  draft: GitHubAdapterEventData,
+  lastEventIds: Map<string, string>,
+  hasJournal: boolean,
+): boolean {
+  if (draft.eventType !== GitHubEventType.WorkObserved) return true;
+  if (draft.payload.kind === 'pull-request' && hasJournal) return true;
+  const prior = lastEventIds.get(draft.payload.externalKey);
+  lastEventIds.set(draft.payload.externalKey, draft.eventId);
+  return prior !== draft.eventId;
 }

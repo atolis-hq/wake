@@ -120,6 +120,7 @@ export interface IntegrationRuntime {
   readonly delivery: DeliveryService;
   readonly intakePipeline: IntakePipeline;
   readonly runnerPipeline: RunnerPipeline;
+  readonly closePolling: () => void;
   readonly requestImmediatePoll: (adapter: string) => void;
 }
 
@@ -557,6 +558,7 @@ export async function composeIntegrationRuntime(
     intakePipeline,
     runnerPipeline,
     requestImmediatePoll,
+    closePolling: () => pollCoordinator.close(),
   };
 }
 
@@ -570,7 +572,7 @@ export function createImmediatePollRequester(
   return (adapter: string) => {
     const provider = providers.find((candidate) => candidate.adapter === adapter);
     if (provider === undefined) return;
-    // Joins any in-flight poll, so a webhook burst never queues behind intake.
+    // Immediate joins retain one coalesced follow-up behind the current attempt.
     coordinator
       .poll(provider, new AbortController().signal, { bypassInterval: true })
       .catch((error) => console.error(`Webhook polling ${adapter} failed`, error));

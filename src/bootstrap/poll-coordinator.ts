@@ -42,6 +42,9 @@ export type PollCoordinator = ReturnType<typeof createPollCoordinator>;
 export function createPollCoordinator(options: PollCoordinatorOptions) {
   const deadlineMs = options.deadlineMs ?? DEFAULT_POLL_DEADLINE_MS;
   const lockWaitMs = options.lockWaitMs ?? DEFAULT_POLL_LOCK_WAIT_MS;
+  const lifecycle = new AbortController();
+  const requested = new Map<string, number>();
+  const satisfied = new Map<string, number>();
   const inFlight = new Map<string, Promise<PollRunResult>>();
   // One service per provider instance so its stream ledger survives between polls.
   const services = new WeakMap<ProviderInstance, PollService>();
@@ -58,23 +61,28 @@ export function createPollCoordinator(options: PollCoordinatorOptions) {
     provider: ProviderInstance,
     signal: AbortSignal,
     pollOptions: PollRunOptions,
-  ): Promise<PollRunResult> => {
+  ): Promise<{ result: PollRunResult; fresh: boolean }> => {
+    signal.throwIfAborted();
     const lockPath = join(options.wakeRoot, '.wake', 'locks', `poll-${provider.adapter}.lock`);
     const lock = await acquireWithin(lockPath, lockWaitMs);
     if (!lock.acquired) {
       const error = new Error(`Poll lock is held by another process: ${lockPath}`);
       provider.recordPollFailure?.(error);
       console.warn(`Skipping ${provider.adapter} poll: ${error.message}`);
-      return { outcome: PollOutcome.LockContended, appended: 0 };
+      return { result: { outcome: PollOutcome.LockContended, appended: 0 }, fresh: false };
     }
     try {
+      signal.throwIfAborted();
       const result = await runWithDeadline(
         (boundedSignal) => serviceFor(provider).pollOnce(boundedSignal, pollOptions),
         signal,
         deadlineMs,
         provider.adapter,
       );
-      return { outcome: PollOutcome.Polled, appended: result.appended };
+      return {
+        result: { outcome: PollOutcome.Polled, appended: result.appended },
+        fresh: result.fresh,
+      };
     } catch (error) {
       provider.recordPollFailure?.(error);
       throw error;
@@ -84,22 +92,63 @@ export function createPollCoordinator(options: PollCoordinatorOptions) {
   };
 
   return {
+    close(): void {
+      lifecycle.abort();
+      requested.clear();
+      satisfied.clear();
+    },
     /**
      * Joins the existing run using its original signal; a joining caller cannot
-     * cancel it. Changes arriving after its reads wait for the next interval.
+     * cancel it. Only immediate joins request a bounded follow-up.
      */
     poll(
       provider: ProviderInstance,
       signal: AbortSignal,
       pollOptions: PollRunOptions = {},
     ): Promise<PollRunResult> {
-      const existing = inFlight.get(provider.adapter);
+      const adapter = provider.adapter;
+      if (pollOptions.bypassInterval && !signal.aborted && !lifecycle.signal.aborted)
+        requested.set(adapter, (requested.get(adapter) ?? 0) + 1);
+      const existing = inFlight.get(adapter);
       if (existing !== undefined) return existing;
-      const started = run(provider, signal, pollOptions).finally(() => {
-        inFlight.delete(provider.adapter);
-      });
-      inFlight.set(provider.adapter, started);
-      return started;
+      const ownedSignal = AbortSignal.any([signal, lifecycle.signal]);
+      const generation = requested.get(adapter) ?? 0;
+      const started = run(provider, ownedSignal, pollOptions);
+      const result = started.then(
+        (attempt) => {
+          if (attempt.fresh) satisfied.set(adapter, generation);
+          // Each episode has one follow-up budget. Later notifications retain
+          // ordinary polling latency, intervals, cooldown and resident backoff.
+          if (
+            !attempt.fresh ||
+            ownedSignal.aborted ||
+            (requested.get(adapter) ?? 0) <= (satisfied.get(adapter) ?? 0)
+          ) {
+            inFlight.delete(adapter);
+            return attempt.result;
+          }
+          const followGeneration = requested.get(adapter) ?? 0;
+          const follow = run(provider, ownedSignal, { bypassInterval: true })
+            .then((next) => {
+              if (next.fresh) satisfied.set(adapter, followGeneration);
+              return next.result;
+            })
+            .finally(() => {
+              inFlight.delete(adapter);
+            });
+          inFlight.set(adapter, follow);
+          void follow.catch((error) =>
+            console.error(`Webhook polling ${adapter} follow-up failed`, error),
+          );
+          return attempt.result;
+        },
+        (error: unknown) => {
+          inFlight.delete(adapter);
+          throw error;
+        },
+      );
+      inFlight.set(adapter, result);
+      return result;
     },
   };
 }
