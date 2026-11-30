@@ -255,3 +255,196 @@ describe('poll coordinator observation durability', () => {
     expect(remote.saved()).toBe(2);
   });
 });
+
+function gate() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+describe('bounded immediate freshness', () => {
+  it('coalesces a burst and defers notifications during the follow-up to ordinary polling', async () => {
+    const first = gate();
+    const second = gate();
+    let remote = 0;
+    const sampled: number[] = [];
+    const poll = vi.fn(async () => {
+      sampled.push(remote);
+      if (sampled.length === 1) await first.promise;
+      if (sampled.length === 2) await second.promise;
+      return [];
+    });
+    const { provider } = providerWith(poll);
+    const polls = coordinator();
+    const owner = new AbortController();
+    const initial = polls.poll(provider, owner.signal);
+    await vi.waitFor(() => expect(sampled).toEqual([0]));
+    remote = 1;
+    const joiner = new AbortController();
+    const ordinary = polls.poll(provider, joiner.signal);
+    joiner.abort();
+    for (let index = 0; index < 30; index++)
+      void polls.poll(provider, joiner.signal.aborted ? owner.signal : joiner.signal, {
+        bypassInterval: true,
+      });
+    first.release();
+    await Promise.all([initial, ordinary]);
+    await vi.waitFor(() => expect(sampled).toEqual([0, 1]));
+    remote = 2;
+    const joined = polls.poll(provider, owner.signal, { bypassInterval: true });
+    second.release();
+    await joined;
+    expect(sampled).toEqual([0, 1]);
+    await polls.poll(provider, owner.signal);
+    expect(sampled).toEqual([0, 1, 2]);
+  });
+
+  it.each(['abort', 'close', 'incomplete', 'reject', 'deadline'] as const)(
+    'stops the automatic chain on %s and preserves ordinary recovery',
+    async (mode) => {
+      const first = gate();
+      let complete = mode !== 'incomplete';
+      const poll = vi.fn(async () => {
+        if (poll.mock.calls.length === 1) {
+          await first.promise;
+          if (mode === 'reject') throw new Error('cooldown');
+        }
+        return [];
+      });
+      const { provider } = providerWith(poll);
+      const source = { ...provider.source, pollReadCompleted: () => complete };
+      const instance = { ...provider, source };
+      const polls = coordinator({ deadlineMs: mode === 'deadline' ? 30 : 1000 });
+      const owner = new AbortController();
+      const initial = polls.poll(instance, owner.signal);
+      const settled = initial.catch(() => undefined);
+      await vi.waitFor(() => expect(poll).toHaveBeenCalledOnce());
+      void polls.poll(instance, owner.signal, { bypassInterval: true }).catch(() => undefined);
+      if (mode === 'abort') owner.abort();
+      if (mode === 'close') polls.close();
+      if (mode === 'deadline') await settled;
+      first.release();
+      await settled;
+      expect(poll).toHaveBeenCalledOnce();
+      complete = true;
+      if (mode === 'close') {
+        await expect(polls.poll(instance, new AbortController().signal)).rejects.toThrow();
+      } else {
+        await polls.poll(instance, new AbortController().signal);
+        expect(poll).toHaveBeenCalledTimes(2);
+      }
+    },
+  );
+
+  it('reports a rejected follow-up independently of the successful original result', async () => {
+    const first = gate();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const poll = vi.fn(async () => {
+      if (poll.mock.calls.length === 1) {
+        await first.promise;
+        return [];
+      }
+      throw new Error('provider cooldown');
+    });
+    const { provider } = providerWith(poll);
+    const polls = coordinator();
+    const signal = new AbortController().signal;
+    const initial = polls.poll(provider, signal);
+    await vi.waitFor(() => expect(poll).toHaveBeenCalledOnce());
+    void polls.poll(provider, signal, { bypassInterval: true });
+    first.release();
+    await expect(initial).resolves.toMatchObject({ outcome: PollOutcome.Polled });
+    await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+});
+
+it('defers incomplete persistence and interval skips, then recovers with ordinary polling after restart', async () => {
+  const journal = new InMemoryEventJournal({ now: () => new Date('2026-10-18T00:00:00Z') });
+  const append = vi
+    .spyOn(journal, 'appendToStream')
+    .mockRejectedValueOnce(new Error('disk unavailable'));
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const remote = remoteComments();
+  remote.comments.push(1);
+  const { provider } = observingProvider(remote);
+  const poll = vi.spyOn(provider.source, 'poll');
+  const release = remote.holdPolls();
+  const polls = createPollCoordinator({ journal, wakeRoot: root });
+  const signal = new AbortController().signal;
+  const initial = polls.poll(provider, signal);
+  await vi.waitFor(() => expect(poll).toHaveBeenCalledOnce());
+  void polls.poll(provider, signal, { bypassInterval: true });
+  release();
+  await initial;
+  expect(poll).toHaveBeenCalledOnce();
+  expect(remote.saved()).toBe(0);
+  expect(await journal.readAll(0)).toEqual([]);
+  // A source interval skip is neither freshness nor permission to bypass again.
+  poll.mockResolvedValueOnce([]);
+  const skipped = {
+    ...provider,
+    source: {
+      ...provider.source,
+      pollReadCompleted: () => false,
+      markPollPersisted: async () => undefined,
+    },
+  };
+  await polls.poll(skipped, signal);
+  expect(poll).toHaveBeenCalledTimes(2);
+  expect(remote.saved()).toBe(0);
+  // Pending refresh is deliberately not durable; ordinary reconciliation recovers.
+  const restarted = createPollCoordinator({ journal, wakeRoot: root });
+  await restarted.poll(provider, signal);
+  expect(await journal.readAll(0)).toHaveLength(1);
+  expect(remote.saved()).toBe(1);
+  expect(append).toHaveBeenCalledTimes(2);
+});
+
+it('does not spin or chain after a contended immediate episode', async () => {
+  const lock = await acquireFileLock(join(root, '.wake', 'locks', `poll-${adapter}.lock`), {
+    staleRequiresDeadProcess: true,
+  });
+  const poll = vi.fn(async () => []);
+  const { provider } = providerWith(poll);
+  const polls = coordinator({ lockWaitMs: 20 });
+  const signal = new AbortController().signal;
+  try {
+    const initial = polls.poll(provider, signal);
+    const immediate = polls.poll(provider, signal, { bypassInterval: true });
+    await expect(initial).resolves.toMatchObject({ outcome: PollOutcome.LockContended });
+    await immediate;
+    expect(poll).not.toHaveBeenCalled();
+  } finally {
+    await lock.release();
+  }
+  await polls.poll(provider, signal);
+  expect(poll).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), {});
+});
+
+it('retains a notification racing with persistence completion of each attempt', async () => {
+  const polls = coordinator();
+  const signal = new AbortController().signal;
+  const poll = vi.fn(async () => []);
+  const { provider } = providerWith(poll);
+  let completions = 0;
+  let joined: Promise<unknown> | undefined;
+  const instance = {
+    ...provider,
+    source: {
+      poll,
+      markPollPersisted: async () => {
+        completions += 1;
+        if (completions <= 2) joined = polls.poll(instance, signal, { bypassInterval: true });
+      },
+    },
+  };
+  await polls.poll(instance, signal);
+  await vi.waitFor(() => expect(completions).toBe(2));
+  await joined;
+  expect(poll).toHaveBeenCalledTimes(2);
+  await polls.poll(instance, signal);
+  expect(poll).toHaveBeenCalledTimes(3);
+});

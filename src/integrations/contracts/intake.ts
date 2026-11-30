@@ -7,6 +7,8 @@ export interface ExternalEventSource {
     signal: AbortSignal,
     options?: { readonly bypassInterval?: boolean },
   ): Promise<readonly ProviderEventData[]>;
+  /** Whether the latest poll completed its read; absent means every resolved poll reads. */
+  pollReadCompleted?(): boolean;
   /** Commits provider cursor state after every draft from the poll is durable. */
   markPollPersisted?(): Promise<void>;
 }

@@ -789,12 +789,14 @@ it('skips the GitHub API call and returns no drafts when polled again before the
   );
 
   const firstDrafts = await source.poll(new AbortController().signal);
+  expect(source.pollReadCompleted?.()).toBe(true);
   currentTime += 10_000;
   const secondDrafts = await source.poll(new AbortController().signal);
 
   expect(listIssueCalls).toBe(1);
   expect(firstDrafts.length).toBeGreaterThan(0);
   expect(secondDrafts).toEqual([]);
+  expect(source.pollReadCompleted?.()).toBe(false);
 });
 
 it('bypasses only the adapter polling interval for an immediate poll request', async () => {
@@ -984,7 +986,11 @@ it('discards an aborted poll cursor before a following partial poll commits', as
     source,
     eventTypes: Object.values(GitHubEventType),
   } as unknown as ProviderInstance);
-  expect(await service.pollOnce(controller.signal)).toEqual({ appended: 1, failed: 1 });
+  expect(await service.pollOnce(controller.signal)).toEqual({
+    appended: 1,
+    failed: 1,
+    fresh: false,
+  });
   expect(await journal.readAll(0)).toHaveLength(1);
   await source.markPollPersisted?.();
   expect(saved).toEqual([]);
@@ -1062,6 +1068,7 @@ it('does not publish cursors from a journal read that finishes after abort', asy
   release();
   await expect(leaked).rejects.toThrow();
   await following;
+  expect(source.pollReadCompleted?.()).toBe(false);
   await source.markPollPersisted?.();
   expect(saved).toEqual([]);
 });

@@ -648,6 +648,17 @@ Use `provider: github` for the built-in GitHub integration.
 | `publication.replies` | object; default `{ rules: [], default: primary }` | Routes agent-run reply comments. Rules are evaluated in order and the first match wins. |
 | `commands` | string list; default `[]` | Additional command syntax advertised on the web UI's Configuration → Commands tab alongside the adapter's built-in commands (`/approved`, `/accepted`, `/changes`, `/retry`, `/restart`, `/extend`). Purely descriptive: Wake does not recognize these itself, so any behavior they imply must be handled by whatever reads the comment. |
 
+Verified webhooks that join an in-flight poll retain one coalesced immediate
+follow-up per polling episode. Notifications during that follow-up wait for a
+later eligible ordinary poll; they do not extend the immediate polling budget.
+Failed or incomplete reads or persistence, provider cooldown, lock contention,
+and deadlines stop automatic chaining and recover through ordinary polling and
+resident backoff. Interval skips do not satisfy pending freshness. Host shutdown
+cancels owned polling and suppresses follow-ups. Pending freshness is process-local
+and is not saved across restart; normal checkpoint/overlap polling reconstructs
+provider state. A webhook acknowledgement does not promise ingestion, including
+when provider reads are eventually consistent.
+
 Webhook provisioning failures produce one repository-specific diagnosis per attempt.
 HTTP 403/404 on the hooks endpoint can indicate missing repository **Webhooks:
 read/write** permission or repository access. Wake continues intake by polling.

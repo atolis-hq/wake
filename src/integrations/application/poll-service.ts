@@ -5,6 +5,7 @@ import { integrationStream } from '../contracts/streams.js';
 export interface PollResult {
   readonly appended: number;
   readonly failed: number;
+  readonly fresh: boolean;
 }
 
 export class PollService {
@@ -31,7 +32,7 @@ export class PollService {
     const ledger = (this.ledger ??= new StreamLedger(this.journal, integrationStream(adapter)));
     for (const draft of drafts) {
       // A run past its deadline may be leaked; it must not persist or advance state.
-      if (signal.aborted) return { appended, failed: failed + 1 };
+      if (signal.aborted) return { appended, failed: failed + 1, fresh: false };
       try {
         if (!this.instance.eventTypes.includes(draft.eventType))
           throw new Error(`Provider ${adapter} emitted an unknown event type`);
@@ -43,7 +44,15 @@ export class PollService {
       }
     }
     if (failed === 0 && !signal.aborted) await this.instance.source.markPollPersisted?.();
-    return { appended, failed };
+    return {
+      appended,
+      failed,
+      fresh: this.readFresh(signal, failed),
+    };
+  }
+
+  private readFresh(signal: AbortSignal, failed: number): boolean {
+    return failed === 0 && !signal.aborted && (this.instance.source.pollReadCompleted?.() ?? true);
   }
 }
 

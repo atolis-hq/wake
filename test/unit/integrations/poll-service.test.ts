@@ -61,6 +61,7 @@ it('continues after a persistence failure and withholds the provider cursor', as
   await expect(service.pollOnce(new AbortController().signal)).resolves.toEqual({
     appended: 1,
     failed: 1,
+    fresh: false,
   });
 
   expect(committed).toBe(0);
@@ -86,6 +87,7 @@ it('reads the integration stream once per poll however many drafts it persists',
   await expect(service.pollOnce(new AbortController().signal)).resolves.toEqual({
     appended: 12,
     failed: 0,
+    fresh: true,
   });
   expect(readStream.mock.calls.length).toBeLessThanOrEqual(1);
   expect(await journal.readAll(0)).toHaveLength(12);
@@ -95,6 +97,7 @@ it('reads the integration stream once per poll however many drafts it persists',
   await expect(service.pollOnce(new AbortController().signal)).resolves.toEqual({
     appended: 0,
     failed: 0,
+    fresh: true,
   });
   expect(readStream.mock.calls.length).toBeLessThanOrEqual(1);
 });

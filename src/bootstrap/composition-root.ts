@@ -188,6 +188,7 @@ export interface CompositionRoot {
   readonly delivery: DeliveryService;
   readonly intakePipeline: IntakePipeline;
   readonly runnerPipeline: RunnerPipeline;
+  readonly closePolling: () => void;
   readonly requestImmediatePoll: (adapter: string) => void;
   readonly resolveResourceLink: ResourceLinkResolver;
   readonly resolveResourceRepositoryIdentity: (
