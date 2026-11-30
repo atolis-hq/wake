@@ -16,6 +16,7 @@ import {
 import { consecutivePullRequestObservations } from './consecutive-pr-observations.js';
 import { issueObservation } from './issue-source.js';
 import { pollCompletion } from './poll-completion.js';
+import { createPollPublisher } from './poll-publisher.js';
 import {
   completedProviderWatermark,
   hasProviderTimestamp,
@@ -31,6 +32,7 @@ import {
   createGitHubRequestCoordinator,
   type GitHubRequestCoordinator,
 } from './request-coordinator.js';
+import { limitGitHubSourceClient } from './source-client-limit.js';
 import type { GitHubSourceClient, RepositoryPollContext } from './source-contracts.js';
 
 export function createGitHubSource(
@@ -79,6 +81,7 @@ export function createGitHubSource(
         return [];
       }
       lastPolledAt = currentTime;
+      const publisher = createPollPublisher(options?.publish, observationCache, signal);
       const perRepository = await Promise.all(
         config.repositories.map(async ({ owner, repo }) =>
           pollRepository({
@@ -90,11 +93,12 @@ export function createGitHubSource(
             repo,
             watermark: await loadWatermark(state?.checkpoints, adapter, owner, repo),
             health,
+            publish: publisher.publish,
           }),
         ),
       );
       const drafts = await consecutivePullRequestObservations(
-        perRepository.flatMap((result) => result.drafts),
+        publisher.publish === undefined ? perRepository.flatMap((result) => result.drafts) : [],
         observationCache,
       );
       // Journal reads can outlive the deadline too; never publish leaked cursors.
@@ -102,7 +106,7 @@ export function createGitHubSource(
       readCompleted = perRepository.every((result) => result.complete);
       pendingSignal = signal;
       for (const result of perRepository)
-        if (result.watermark !== undefined)
+        if (publisher.acknowledged() && result.watermark !== undefined)
           pendingWatermarks.set(result.repository, result.watermark);
       return drafts.filter((draft) =>
         keepObservation(draft, lastEventIds, state?.journal !== undefined),
@@ -110,58 +114,12 @@ export function createGitHubSource(
     },
     async markPollPersisted() {
       if (state?.checkpoints === undefined || pendingSignal?.aborted === true) return;
-      const checkpoints = state.checkpoints;
       // Detach before awaiting saves: a deadline may let the next attempt start.
       const committed = [...pendingWatermarks];
       pendingWatermarks.clear();
       for (const [repository, watermark] of committed)
-        await checkpoints.save(watermarkCheckpoint(adapter, repository), watermark);
+        await state.checkpoints.save(watermarkCheckpoint(adapter, repository), watermark);
     },
-  };
-}
-
-function limitGitHubSourceClient(
-  client: GitHubSourceClient,
-  requests: GitHubRequestCoordinator,
-): GitHubSourceClient {
-  return {
-    ...client,
-    listIssues: (owner, repo, maxResults, since, filters) =>
-      requests.run(() => client.listIssues(owner, repo, maxResults, since, filters)),
-    listPullRequests: (owner, repo, maxResults) =>
-      requests.run(() => client.listPullRequests(owner, repo, maxResults)),
-    listCheckRunsForRef: (owner, repo, ref, maxResults) =>
-      requests.run(() => client.listCheckRunsForRef(owner, repo, ref, maxResults)),
-    getCombinedStatusForRef: (owner, repo, ref, maxResults) =>
-      requests.run(() => client.getCombinedStatusForRef(owner, repo, ref, maxResults)),
-    listPullRequestFiles: (owner, repo, pullNumber, maxResults) =>
-      requests.run(() => client.listPullRequestFiles(owner, repo, pullNumber, maxResults)),
-    listIssueComments: (owner, repo, issueNumber, pageSize, since, maxResults) =>
-      requests.run(() =>
-        client.listIssueComments(owner, repo, issueNumber, pageSize, since, maxResults),
-      ),
-    listReviews: (owner, repo, pullNumber, pageSize, maxResults) =>
-      requests.run(() => client.listReviews(owner, repo, pullNumber, pageSize, maxResults)),
-    ...(client.listReviewComments === undefined
-      ? {}
-      : {
-          listReviewComments: (
-            owner: string,
-            repo: string,
-            pullNumber: number,
-            pageSize: number,
-            maxResults?: number,
-          ) =>
-            requests.run(() =>
-              client.listReviewComments!(owner, repo, pullNumber, pageSize, maxResults),
-            ),
-        }),
-    ...(client.collaboratorPermission === undefined
-      ? {}
-      : {
-          collaboratorPermission: (owner: string, repo: string, login: string) =>
-            requests.run(() => client.collaboratorPermission!(owner, repo, login)),
-        }),
   };
 }
 
@@ -174,16 +132,24 @@ async function pollRepository(input: {
   readonly repo: string;
   readonly watermark: number;
   readonly health: GitHubAdapterHealthRegistry;
+  readonly publish: ((drafts: readonly GitHubAdapterEventData[]) => Promise<boolean>) | undefined;
 }) {
   const { client, config, adapter, signal, owner, repo, health } = input;
   const context = createRepositoryPollContext(client, config, adapter, owner, repo);
   const since = overlapSince(input.watermark, config.polling.lookbackMs);
+  let issuesAcknowledged = true;
   const [issuesResult, pullRequestsResult] = await fetchRepositoryItems({
     client,
     config,
     owner,
     repo,
     since,
+    publishIssues:
+      input.publish === undefined
+        ? undefined
+        : async (issues) => {
+            issuesAcknowledged = await input.publish!(issueDrafts(issues, context));
+          },
   });
   reportRepositoryReadResults(context, issuesResult, pullRequestsResult);
   const returnedIssues = isFulfilled(issuesResult) ? issuesResult.value : [];
@@ -191,7 +157,6 @@ async function pollRepository(input: {
   const returnedPullRequestPayloads = isFulfilled(pullRequestsResult)
     ? pullRequestsResult.value
     : [];
-  const topLevelTimestampsValid = timestampsValid(returnedIssues, returnedPullRequestPayloads);
   // Mergeability and checks can change without updating the PR timestamp.
   const pullRequestPayloads = returnedPullRequestPayloads.filter(hasProviderTimestamp);
   const [pullRequests, reviews, reviewComments, issueComments] = await Promise.all([
@@ -216,7 +181,7 @@ async function pollRepository(input: {
     issueComments,
   });
   health.recordPoll(context.repository, completion);
-  return {
+  const result = {
     complete: Object.values(completion).every((query) => query.complete),
     repository: context.repository,
     watermark: completedProviderWatermark({
@@ -225,25 +190,20 @@ async function pollRepository(input: {
       issues: returnedIssues,
       pullRequests: returnedPullRequestPayloads,
       topLevelSucceeded: isFulfilled(issuesResult) && isFulfilled(pullRequestsResult),
-      topLevelTimestampsValid,
+      topLevelTimestampsValid: timestampsValid(returnedIssues, returnedPullRequestPayloads),
       nestedBatches: [pullRequests, reviews, reviewComments, issueComments],
     }),
     drafts: [
-      ...issues
-        .filter((issue) => issue.pull_request === undefined)
-        .map((issue) =>
-          issueObservation({
-            repository: context.repository,
-            issue,
-            ...(adapter === undefined ? {} : { adapter }),
-          }),
-        ),
+      ...issueDrafts(input.publish === undefined ? issues : [], context),
       ...pullRequests.drafts,
       ...reviews.drafts,
       ...reviewComments.drafts,
       ...issueComments.drafts,
     ],
   };
+  // Dependent comments must not overtake an issue batch that failed persistence.
+  if (input.publish !== undefined && issuesAcknowledged) await input.publish(result.drafts);
+  return result;
 }
 
 function createRepositoryPollContext(
@@ -262,16 +222,23 @@ function fetchRepositoryItems(input: {
   readonly owner: string;
   readonly repo: string;
   readonly since: string | undefined;
+  readonly publishIssues:
+    ((issues: Awaited<ReturnType<GitHubSourceClient['listIssues']>>) => Promise<void>) | undefined;
 }) {
   const { client, config, owner, repo, since } = input;
   return Promise.allSettled([
-    client.listIssues(
-      owner,
-      repo,
-      config.polling.maxPerRepo,
-      since,
-      gitHubIssueQueryFilters(config.intake),
-    ),
+    client
+      .listIssues(
+        owner,
+        repo,
+        config.polling.maxPerRepo,
+        since,
+        gitHubIssueQueryFilters(config.intake),
+      )
+      .then(async (issues) => {
+        await input.publishIssues?.(issues);
+        return issues;
+      }),
     client.listPullRequests(owner, repo, config.polling.maxPerRepo),
   ]);
 }
@@ -314,4 +281,20 @@ function keepObservation(
   const prior = lastEventIds.get(draft.payload.externalKey);
   lastEventIds.set(draft.payload.externalKey, draft.eventId);
   return prior !== draft.eventId;
+}
+
+function issueDrafts(
+  issues: Awaited<ReturnType<GitHubSourceClient['listIssues']>>,
+  context: RepositoryPollContext,
+) {
+  return issues
+    .filter(hasProviderTimestamp)
+    .filter((issue) => issue.pull_request === undefined)
+    .map((issue) =>
+      issueObservation({
+        repository: context.repository,
+        issue,
+        ...(context.adapter === undefined ? {} : { adapter: context.adapter }),
+      }),
+    );
 }

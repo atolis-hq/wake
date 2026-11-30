@@ -1322,3 +1322,66 @@ it('finishes queued nested reads after one 503 and advances the watermark on the
     failureCount: 1,
   });
 });
+
+it('retries an unacknowledged early issue batch without advancing its watermark', async () => {
+  const journal = new InMemoryEventJournal({ now: () => new Date('2026-08-08T00:00:00Z') });
+  const append = journal.appendToStream.bind(journal);
+  let fail = true;
+  journal.appendToStream = async (...args) => {
+    if (fail && args[2][0]?.eventType === GitHubEventType.WorkObserved) {
+      throw new Error('disk unavailable');
+    }
+    return append(...args);
+  };
+  const saved: number[] = [];
+  const source = createGitHubSource(
+    gitHubConfigSchema.parse({
+      enabled: true,
+      token: 'token',
+      repositories: [{ owner: 'org', repo: 'repo' }],
+    }),
+    {
+      ...fakeClient({
+        issues: [issue(5, 'Retry issue')],
+        issueComments: { 5: [comment(1, 'Still available')] },
+      }),
+      async listPullRequests() {
+        return [];
+      },
+    },
+    undefined,
+    undefined,
+    {
+      journal,
+      checkpoints: {
+        async load() {
+          return 0;
+        },
+        async save(_key, value) {
+          saved.push(value);
+        },
+        async reset() {},
+      },
+    },
+  );
+  const service = new PollService(journal, {
+    adapter: GitHubAdapter,
+    source,
+    eventTypes: Object.values(GitHubEventType),
+  } as unknown as ProviderInstance);
+  expect(await service.pollOnce(new AbortController().signal)).toEqual({
+    appended: 0,
+    failed: 1,
+    fresh: false,
+  });
+  await source.markPollPersisted?.();
+  expect(saved).toEqual([]);
+  fail = false;
+  expect(await service.pollOnce(new AbortController().signal, { bypassInterval: true })).toEqual({
+    appended: 2,
+    failed: 0,
+    fresh: true,
+  });
+  expect(saved).toEqual([Date.parse('2026-08-08T00:00:00Z')]);
+  expect(await journal.readAll(0)).toHaveLength(2);
+});

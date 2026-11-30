@@ -5,7 +5,11 @@ export type ProviderEventData = EventData<string, unknown>;
 export interface ExternalEventSource {
   poll(
     signal: AbortSignal,
-    options?: { readonly bypassInterval?: boolean },
+    options?: {
+      readonly bypassInterval?: boolean;
+      /** Await before producing more evidence; true acknowledges every draft as durable. */
+      readonly publish?: (drafts: readonly ProviderEventData[]) => Promise<boolean>;
+    },
   ): Promise<readonly ProviderEventData[]>;
   /** Whether the latest poll completed its read; absent means every resolved poll reads. */
   pollReadCompleted?(): boolean;

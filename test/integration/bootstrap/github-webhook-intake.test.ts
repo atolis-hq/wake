@@ -104,7 +104,10 @@ describe('composed GitHub webhook intake', () => {
 
       expect(first.statusCode).toBe(202);
       expect(second.statusCode).toBe(202);
-      expect(source.poll).toHaveBeenCalledWith(expect.any(AbortSignal), { bypassInterval: true });
+      expect(source.poll).toHaveBeenCalledWith(expect.any(AbortSignal), {
+        bypassInterval: true,
+        publish: expect.any(Function),
+      });
       expect(source.poll).toHaveBeenCalledOnce();
       releasePoll();
       await vi.waitFor(async () => {
